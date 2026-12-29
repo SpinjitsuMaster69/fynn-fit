@@ -1,7 +1,7 @@
 // Zuerst das Netz (höchstens 3 Sekunden), sonst die gespeicherte Version. So läuft die App auch ohne Empfang.
-const CACHE = "fynn-fit-1";
+const CACHE = "fynn-fit-2";
 const FILES = ["./", "index.html", "app.css", "app.js", "logic.js", "charts.js", "manifest.webmanifest",
-  "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
+  "icons/volley-180.png", "icons/volley-192.png", "icons/volley-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -79,11 +79,11 @@ function setupView() {
   const paste = `<h2>Plan einfügen</h2><p class="soft small">Alternativ den Inhalt der Plan-Datei kopieren und hier einsetzen.</p>
     <textarea id="paste" aria-label="Inhalt der Plan-Datei" autocapitalize="off" spellcheck="false"></textarea><div style="height:10px"></div>${btn("paste", "Eingefügten Plan übernehmen", "alt")}`;
   if (!standalone && !ui.browserOk)
-    return `<div class="setup"><img src="icons/icon-180.png" alt=""><h1>Fynn Fitnesstracker</h1>
+    return `<div class="setup"><img src="icons/volley-180.png" alt=""><h1>Fynn Fitnesstracker</h1>
       <p class="soft" style="margin-top:12px">Leg die App zuerst auf deinen Home-Bildschirm. Deine Daten gehören zu dem Ort, an dem du sie einträgst: Browser und App teilen sie nicht.</p>
       <ol><li>Diese Seite in Safari öffnen</li><li>Auf das Teilen-Symbol tippen</li><li>„Zum Home-Bildschirm“ wählen und „Als Web-App öffnen“ eingeschaltet lassen</li><li>Die App über das neue Icon starten</li></ol>
       ${btn("browserOk", "Trotzdem im Browser nutzen", "alt")}</div>`;
-  return `<div class="setup"><img src="icons/icon-180.png" alt=""><h1>Trainingsplan laden</h1>
+  return `<div class="setup"><img src="icons/volley-180.png" alt=""><h1>Trainingsplan laden</h1>
     <p class="soft" style="margin:12px 0 20px">Wähle deine Plan-Datei oder eine Sicherung. Beides bleibt auf diesem Gerät.</p>${btn("file", "Datei auswählen")}${paste}</div>`;
 }
 
@@ -107,10 +107,10 @@ function homeView() {
   } else if (d.session) {
     main = unitCard(d.session, week, d.also);
   } else {
-    const why = matches[wk] && plan.schedule[now.getDay()]?.ask ? (matches[wk] === "two" ? "Zwei Spieltage am Wochenende, deshalb kein Gym." : "Spielwochenende, deshalb kein Gym.") : "Erholung gehört zum Plan.";
+    const why = matches[wk] && L.dayEntry(plan, now).ask ? (matches[wk] === "two" ? "Zwei Spieltage am Wochenende, deshalb kein Gym." : "Spielwochenende, deshalb kein Gym.") : esc(L.dayEntry(plan, now).note || "Erholung gehört zum Plan.");
     main = `<div class="card today"><p class="soft">Heute</p><h1>${d.also ? esc(d.also) : "Kein Gym"}</h1><p class="soft">${d.also ? "Heute steht kein Gym an." : why}</p></div>`;
   }
-  const changeMatch = matches[wk] && plan.schedule[now.getDay()]?.ask && !done.length ? link("matchReset", "Spielwochenende ändern") : "";
+  const changeMatch = matches[wk] && L.dayEntry(plan, now).ask && !done.length ? link("matchReset", "Spielwochenende ändern") : "";
 
   const bad = L.worsening(sites(), sessions, now);
   const warn = bad.length ? `<div class="note"><b>${bad.map(siteName).join(" und ")}: zwei Wochen in Folge schlechter.</b><br>Passt das Training an und lass es vom Physio oder Arzt anschauen.</div>` : "";
@@ -121,7 +121,7 @@ function homeView() {
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = L.addDays(mon, i), key = L.iso(day), ok = sessions.some((s) => s.date === key);
     const p = L.dayPlan(plan, day, matches[wk]);
-    const label = ok ? "fertig" : p.ask ? "offen" : p.session ? "Gym" : p.also ? esc(plan.schedule[day.getDay()].short || "Sport") : "frei";
+    const label = ok ? "fertig" : p.ask ? "offen" : p.session ? "Gym" : p.also ? esc(L.dayEntry(plan, day).short || "Sport") : "frei";
     return `<div class="${key === today ? "on " : ""}${ok ? "ok" : ""}">${dateText(day, { weekday: "short" })}<b>${ok ? "✓" : p.session && !p.ask ? esc(p.session) : day.getDate()}</b>${label}</div>`;
   }).join("");
   return `${head}${bar}${warn}${main}${changeMatch}${remind}<h2>Diese Woche</h2><div class="days">${days}</div>
@@ -192,7 +192,7 @@ function liveView() {
   const top = `<div class="row between"><span class="soft">${esc(active.name)}</span>${link("overview", "Übersicht")}</div>${barView()}`;
   if (b.task) {
     return `${top}<p class="soft">Aufwärmen</p><h1>${esc(b.task)}</h1>
-      ${b.seconds ? `<div class="rest"><div class="clock" id="hold">${clock(b.seconds)}</div>${btn("hold", "Uhr starten", "alt", b.seconds)}</div>` : ""}
+      ${b.seconds ? `<div class="rest"><div class="clock" id="taskClock"></div>${btn("timer", "", "alt", b.seconds)}</div>` : ""}
       <div class="push">${btn("log", "Fertig")}</div>`;
   }
   const i = active.input, last = lastEntry(b.ex), sec = b.measure === "sec";
@@ -211,7 +211,7 @@ function liveView() {
     ${why ? `<p class="small" style="margin-top:4px">${why}</p>` : ""}
     ${b.load === "none" ? "" : stepper("w", b.load === "extra" ? "Zusatzgewicht in kg" : b.unit === "cm" ? "Höhe in cm" : "Gewicht in kg", i.w, b.step)}
     ${stepper("r", sec ? "Sekunden" : "Wiederholungen" + (b.side ? " je Seite" : ""), i.r, sec ? 5 : 1)}
-    ${sec ? `<div style="height:10px"></div>${btn("hold", `<span id="hold">${b.hi} Sekunden starten</span>`, "alt", b.hi)}` : ""}
+    ${sec ? `<div style="height:10px"></div>${btn("timer", "", "alt", b.hi)}` : ""}
     ${b.hsr ? `<div class="tempo" aria-hidden="true"><span>3 Sekunden hoch, 3 runter</span></div><button type="button" class="toggle" data-act="clean" aria-pressed="${i.clean !== false}">Tempo sauber gehalten</button>` : ""}
     <div class="push fix">${btn("log", active.done[doneKey(bi, si)] ? "Satz ändern" : "Satz fertig")}</div>`;
 }
@@ -304,7 +304,21 @@ function render(keep) {
   scrollTo(0, keep ? y : 0);
 }
 
-let holdEnd = 0;
+/* Uhr zum Aufwärmen (anhalten und fortsetzen) und für Halteübungen (abbrechen) */
+let timer = null; // { end, left, done }
+const timerLeft = () => Math.max(0, Math.ceil((timer.end ? timer.end - Date.now() : timer.left) / 1000));
+function drawTimer() {
+  const b = $('[data-act="timer"]');
+  if (timer?.end && timerLeft() <= 0) { timer = { end: 0, left: 0, done: true }; beep(); }
+  if (!b) return;
+  const total = +b.dataset.arg, face = $("#taskClock"), run = !!timer?.end;
+  if (face) face.textContent = clock(timer ? timerLeft() : total);
+  const text = face
+    ? run ? "Uhr stoppen" : timer?.done ? "Uhr neu starten" : timer ? "Uhr fortsetzen" : "Uhr starten"
+    : run ? `${clock(timerLeft())}, Uhr stoppen` : timer?.done ? "Fertig, nochmal starten" : `${total} Sekunden starten`;
+  if (b.textContent !== text) b.textContent = text;
+  b.classList.toggle("run", run);
+}
 function tick() {
   if (active?.rest && $("#clock")) {
     const left = Math.ceil((active.rest.until - Date.now()) / 1000);
@@ -316,11 +330,7 @@ function tick() {
     $("#clock").classList.toggle("over", left <= 0);
     $("#track").style.width = Math.max(0, Math.min(100, (left / active.rest.total) * 100)) + "%";
   }
-  if (holdEnd && $("#hold")) {
-    const left = Math.ceil((holdEnd - Date.now()) / 1000);
-    if (left <= 0) { holdEnd = 0; beep(); $("#hold").textContent = $("#hold").classList.contains("clock") ? "0:00" : "Fertig, nochmal starten"; }
-    else $("#hold").textContent = clock(left);
-  }
+  drawTimer();
 }
 setInterval(tick, 200);
 
@@ -330,7 +340,7 @@ function nextOpen(from) {
   for (let k = 1; k <= n; k++) { const p = (from + k) % n, [b, s] = active.order[p]; if (!active.done[doneKey(b, s)]) return p; }
   return -1;
 }
-function goto(pos) { active.pos = pos; active.rest = null; holdEnd = 0; loadInput(); saveActive(); }
+function goto(pos) { active.pos = pos; active.rest = null; timer = null; loadInput(); saveActive(); }
 
 function importText(text) {
   let o;
@@ -400,7 +410,11 @@ const act = {
     $("#in-" + f).value = de(i[f]); saveActive();
   },
   clean() { active.input.clean = active.input.clean === false; saveActive(); render(true); },
-  hold(s) { holdEnd = Date.now() + s * 1000; tick(); },
+  timer(s) {
+    if (timer?.end) timer = $("#taskClock") ? { end: 0, left: timer.end - Date.now() } : null;
+    else timer = { end: Date.now() + (timer && !timer.done ? timer.left : s * 1000) };
+    drawTimer();
+  },
   log() {
     const [bi, si] = cur(), b = active.blocks[bi], i = active.input, key = doneKey(bi, si), again = !!active.done[key];
     if (b.ex) {
@@ -440,10 +454,10 @@ const act = {
     const s = { id: active.id, key: active.key, name: active.name, date: active.date, week: active.week, minutes: minutes(), checkin: active.checkin,
       end: active.pain ? active.end : null, note: $("#note").value.trim(), entries };
     sessions = L.mergeSessions([s], sessions); write("sessions", sessions);
-    active = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert.");
+    active = null; timer = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert.");
   },
   askWipe(id) { ui.wipe = id; const open = [...document.querySelectorAll("details")].map((d) => d.open); render(true); document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; }); },
-  discard() { active = null; saveActive(); keepAwake(false); ui.overview = false; ui.wipe = null; render(); },
+  discard() { active = null; timer = null; saveActive(); keepAwake(false); ui.overview = false; ui.wipe = null; render(); },
   wipe(id) { sessions = sessions.filter((s) => s.id !== id); write("sessions", sessions); ui.wipe = null; render(true); toast("Einheit gelöscht."); },
   export: exportBackup,
 };

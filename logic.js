@@ -21,9 +21,12 @@ export function weekOf(plan, date) {
   return { index, number: index + 1, status, ...plan.weeks[index] };
 }
 
+/** Tageseintrag aus dem Plan: Ausnahmen mit Datum (z. B. Ferien) gehen vor dem Wochentag. */
+export const dayEntry = (plan, date) => plan.days?.[iso(date)] || plan.schedule[String(date.getDay())] || {};
+
 /** Was steht an diesem Tag an? matches: "none" | "one" | "two" | undefined */
 export function dayPlan(plan, date, matches) {
-  const day = plan.schedule[String(date.getDay())] || {};
+  const day = dayEntry(plan, date);
   if (!day.ask) return { session: day.session || null, also: day.also || null, ask: false };
   return {
     session: matches ? day[matches] || null : null,
@@ -194,7 +197,7 @@ export function checkPlan(p) {
       if (!i.hsr && !(i.sets > 0 && i.hi > 0)) return `Sätze fehlen bei ${i.ex} in Einheit ${k}.`;
     }
   }
-  for (const d of Object.values(p.schedule)) {
+  for (const d of [...Object.values(p.schedule), ...Object.values(p.days || {})]) {
     for (const k of [d.session, d.none, d.one, d.two]) if (k && !p.sessions[k]) return `Unbekannte Einheit: ${k}`;
   }
   return null;

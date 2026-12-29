@@ -38,6 +38,13 @@ test("Freitag fragt nach Spieltagen und wählt die Einheit", () => {
   assert.equal(L.dayPlan(plan, fri, "two").session, null);
   assert.equal(L.weekendKey(fri), L.weekendKey(day("2027-01-10")));
 });
+test("Ausnahmen mit Datum gehen vor dem Wochentag", () => {
+  const p = { ...plan, days: { "2027-01-08": { session: "B" }, "2027-01-04": {} } };
+  assert.deepEqual(L.dayPlan(p, day("2027-01-08")), { session: "B", also: null, ask: false });
+  assert.equal(L.dayPlan(p, day("2027-01-04")).also, null);
+  assert.equal(L.dayPlan(p, day("2027-01-11")).also, "Sport");
+  assert.ok(L.checkPlan({ ...p, days: { "2027-01-08": { session: "X" } } }));
+});
 test("Steigern nur, wenn alle Sätze oben geschafft sind", () => {
   const t = { sets: 3, lo: 4, hi: 5 }, p = plan.exercises.press;
   assert.deepEqual(L.suggest("press", p, t, []), { w: null, reason: "first" });
