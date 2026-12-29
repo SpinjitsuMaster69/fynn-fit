@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIG, drawFigure, phase } from "../figures.js";
+import { FIG, PLAYER, drawFigure, phase } from "../figures.js";
 import { GUIDE } from "../guide.js";
 import * as L from "../logic.js";
 
@@ -117,5 +117,20 @@ test("Tempo: 3 Sekunden Vorlauf, dann 3 hin und 3 zurück", () => {
 test("Figuren und Anleitungen passen zusammen", () => {
   assert.deepEqual(Object.keys(FIG).sort(), Object.keys(GUIDE).sort());
   for (const [id, [how, mind]] of Object.entries(GUIDE)) assert.ok(how.length + mind.length >= 3 && how.length + mind.length <= 6, id);
-  for (const id of Object.keys(FIG)) for (let t = 0; t < 12; t += 0.13) assert.ok(!/NaN|undefined/.test(drawFigure(id, phase(id, t))), `${id} bei ${t}`);
+  for (const id of Object.keys({ ...FIG, ...PLAYER })) for (let t = 0; t < 12; t += 0.13) assert.ok(!/NaN|undefined/.test(drawFigure(id, phase(id, t))), `${id} bei ${t}`);
+});
+
+test("Ränge: ein Punkt je Trainingstag, langsamer Abbau, Bestwert bleibt", () => {
+  const on = (...d) => d.map((date, i) => ({ id: String(i), date }));
+  assert.equal(L.playerLevel([], "2027-01-05").rank, 0);
+  assert.equal(L.playerLevel(on("2027-01-05", "2027-01-05"), "2027-01-05").points, 1);
+  const two = on("2027-01-05", "2027-01-06");
+  assert.equal(L.RANKS[L.playerLevel(two, "2027-01-06").rank][0], "Bankwärmer");
+  assert.equal(L.playerLevel(two, "2027-01-20").lost, 0, "14 Tage Pause kosten nichts");
+  assert.equal(L.playerLevel(two, "2027-01-23").lost, 1, "nach 17 Tagen geht eins ab");
+  const back = L.playerLevel(two, "2027-02-03");
+  assert.deepEqual([back.points, back.lost, back.rank, back.best], [0, 2, 0, 1], "28 Tage Pause kosten zwei");
+  assert.equal(L.playerLevel([...two, ...on("2027-02-03")], "2027-02-03").points, 1);
+  const many = Array.from({ length: 49 }, (_, i) => ({ date: L.iso(L.addDays(L.fromIso("2027-01-04"), i * 2)) })), top = L.playerLevel(many, many.at(-1).date);
+  assert.deepEqual([L.RANKS[top.rank][0], top.stars, top.next, top.lost], ["Legende", 1, 11, 0]);
 });

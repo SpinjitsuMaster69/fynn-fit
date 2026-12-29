@@ -82,6 +82,11 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .fig .body { fill: #a37bff; } .fig .arm, .fig .head { fill: #c0a4ff; } .fig .far { fill: #64489f; } .fig .eq { fill: #4a3f61; } .fig .ld { fill: #f0445a; }
 .fig .plate { fill: #f0445a; fill-opacity: .55; stroke: #f0445a; stroke-width: 2.5; }
 .fig .cable { stroke: var(--soft); stroke-width: 1.6; } .fig .bar { stroke: #f0445a; stroke-width: 4; stroke-linecap: round; } .fig .rail { stroke: #4a3f61; stroke-width: 5; } .fig .floor { stroke: #4a3f61; stroke-width: 2; }
+.fig .mesh { stroke: #6b5f85; stroke-width: 1; } .fig .tape { stroke: #d8cfe8; stroke-width: 3.5; stroke-linecap: round; } .fig .crown { fill: var(--amber); } .fig .seam { fill: none; stroke: #1a1424; stroke-width: 1.3; stroke-linecap: round; }
+.rank { text-align: center; } .rank .fig { height: 230px; margin-bottom: 10px; } .rank .name { font: 700 40px/1.1 var(--num); } .rank .track { margin: 14px 0 10px; }
+.rank .name span { color: var(--amber); } .rankup { margin: auto 0; text-align: center; } .rankup .fig { height: 330px; margin-bottom: 14px; } .rankup .name { font: 700 min(15vw, 62px)/1.05 var(--num); color: var(--red-hi); } .rankup .track { margin: 18px 0 10px; }
+.ranks { list-style: none; margin: 0; padding: 0 0 12px; text-align: left; } .ranks li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); } .ranks .now { font-weight: 700; color: var(--red-hi); }
+.rank details { margin-top: 14px; } .rank summary { min-height: 48px; justify-content: center; color: var(--violet); font-weight: 600; }
 .figbig { background: var(--card); border-radius: 18px; padding: 6px; margin-top: 14px; } .figbig .fig { height: 220px; }
 .points { list-style: none; padding: 0; margin: 0; } .points li { position: relative; padding: 6px 0 6px 22px; }
 .points li::before { content: ""; position: absolute; left: 3px; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--red-hi); }

@@ -203,6 +203,25 @@ export function checkPlan(p) {
   return null;
 }
 
+/* ---------- Ränge ---------- */
+export const RANKS = [["Ballholer", 0], ["Bankwärmer", 2], ["Geheimwaffe", 5], ["Stammkraft", 10], ["Blockturm", 16], ["Angriffswaffe", 22], ["MVP", 29], ["Legende", 36]];
+const TOP = RANKS.length - 1, FREE_DAYS = 10, STAR = 12;
+const rankOf = (points) => RANKS.findLastIndex(([, from]) => points >= from);
+/** Nach 10 Tagen ohne Training geht jede volle Woche ein Training wieder ab. */
+const decay = (days) => Math.max(0, Math.floor((days - FREE_DAYS) / 7));
+/** Jeder Trainingstag zählt genau einmal, egal wie schwer er war. */
+export function playerLevel(sessions, today) {
+  const days = [...new Set(sessions.map((s) => s.date))].filter((d) => d <= today).sort();
+  const gap = (a, b) => Math.round((fromIso(b) - fromIso(a)) / 864e5);
+  let points = 0, best = 0;
+  days.forEach((d, i) => { points = Math.max(0, points - (i ? decay(gap(days[i - 1], d)) : 0)) + 1; best = Math.max(best, points); });
+  const lost = days.length ? Math.min(points, decay(gap(days.at(-1), today))) : 0;
+  points -= lost;
+  const rank = rankOf(points), stars = Math.floor(Math.max(0, points - RANKS[TOP][1]) / STAR);
+  const from = rank < TOP ? RANKS[rank][1] : RANKS[TOP][1] + stars * STAR, to = rank < TOP ? RANKS[rank + 1][1] : from + STAR;
+  return { points, lost, rank, stars, best: rankOf(best), next: to - points, share: (points - from) / (to - from), muscle: Math.min(1.15, points / RANKS[TOP][1]) };
+}
+
 /**
  * Tempo-Anzeige für langsame Wiederholungen. t: Sekunden seit dem Start, begin: "up" oder "down".
  * height: 0 unten, 1 oben. move: 0 Startposition, 1 Umkehrpunkt.

@@ -1,5 +1,5 @@
 // Zuerst das Netz (höchstens 3 Sekunden), sonst die gespeicherte Version. So läuft die App auch ohne Empfang.
-const CACHE = "fynn-fit-3";
+const CACHE = "fynn-fit-4";
 const FILES = ["./", "index.html", "app.css", "app.js", "logic.js", "charts.js", "figures.js", "guide.js", "manifest.webmanifest",
   "icons/volley-180.png", "icons/volley-192.png", "icons/volley-512.png"];
 

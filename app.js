@@ -1,6 +1,6 @@
 import * as L from "./logic.js";
 import { lineChart, chartPointer } from "./charts.js";
-import { FIG, figureSvg, drawFigure, phase } from "./figures.js";
+import { FIG, figureSvg, drawFigure, lastPose, phase } from "./figures.js";
 import { GUIDE } from "./guide.js";
 
 const $ = (s) => document.querySelector(s);
@@ -267,11 +267,11 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let lastFrame = 0;
 /** Ausschnitt so wählen, dass die ganze Bewegung groß im Bild ist */
 const views = {};
-function viewFor(id, g) {
+function viewFor(id, g, m) {
   if (views[id]) return views[id];
   let x0 = 200, y0 = 160, x1 = 0, y1 = 0;
-  for (let x = 0; x <= FIG[id].poses.length - 1; x += 0.25) {
-    g.innerHTML = drawFigure(id, x);
+  for (let x = 0; x <= lastPose(id); x += 0.25) {
+    g.innerHTML = drawFigure(id, x, m);
     const r = g.getBBox();
     x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height);
   }
@@ -284,11 +284,11 @@ function frame(now) {
   lastFrame = now;
   const move = tempo && $("#wave") ? drawTempo() : null;
   for (const svg of document.querySelectorAll("svg[data-fig]")) {
-    const id = svg.dataset.fig, last = FIG[id].poses.length - 1, slow = !!active?.blocks[cur()[0]].hsr;
+    const id = svg.dataset.fig, m = svg.dataset.m ? +svg.dataset.m : null, last = lastPose(id), slow = !!active?.blocks[cur()[0]].hsr;
     const x = move != null ? move * last : calm.matches ? (Math.floor(now / 2000) % 2) * last : phase(id, now / 1000, slow);
     if (svg.dataset.x === x.toFixed(3)) continue;
-    if (!svg.dataset.x) svg.setAttribute("viewBox", viewFor(id, svg.lastElementChild));
-    svg.dataset.x = x.toFixed(3); svg.lastElementChild.innerHTML = drawFigure(id, x);
+    if (!svg.dataset.x) svg.setAttribute("viewBox", viewFor(id, svg.lastElementChild, m));
+    svg.dataset.x = x.toFixed(3); svg.lastElementChild.innerHTML = drawFigure(id, x, m);
   }
 }
 requestAnimationFrame(frame);
@@ -326,9 +326,28 @@ function endView() {
 }
 const minutes = () => Math.max(1, Math.round(((active.ended || Date.now()) - active.started) / 6e4));
 
+/* ---------- Rang ---------- */
+const plural = (n) => `${n} ${n === 1 ? "Training" : "Trainings"}`;
+const rankName = (p) => L.RANKS[p.rank][0] + (p.stars ? ` <span>${p.stars > 5 ? `★ × ${p.stars}` : "★".repeat(p.stars)}</span>` : "");
+const rankTrack = (p) => `<div class="track" aria-hidden="true"><i style="width:${Math.max(3, p.share * 100).toFixed(0)}%"></i></div>
+  <p>Noch ${plural(p.next)} bis ${p.rank < L.RANKS.length - 1 ? L.RANKS[p.rank + 1][0] : "zum nächsten Stern"}</p>`;
+function rankCard() {
+  const p = L.playerLevel(sessions, L.iso(new Date()));
+  return `<div class="card rank">${figureSvg("rank" + p.rank, p.muscle)}<p class="name">${rankName(p)}</p>${rankTrack(p)}
+    ${p.lost ? `<p class="soft small" style="margin-top:6px">In der Pause ${p.lost === 1 ? "ist" : "sind"} ${plural(p.lost)} abgebaut worden. Mit dem nächsten geht es wieder aufwärts.</p>` : ""}
+    ${p.best > p.rank ? `<p class="soft small" style="margin-top:6px">Dein Bestwert: ${L.RANKS[p.best][0]}</p>` : ""}
+    <details><summary>Alle Ränge</summary><ul class="ranks">${L.RANKS.map(([n, from], i) => `<li class="${i === p.rank ? "now" : i > p.rank ? "soft" : ""}"><span>${n}</span><span>${from ? "ab " + plural(from) : "Start"}</span></li>`).join("")}</ul>
+    <p class="soft small" style="padding-bottom:12px">Jeder Trainingstag zählt gleich viel, auch ein leichter. Nach 10 Tagen ohne Gym geht pro Woche ein Training wieder ab.</p></details></div>`;
+}
+function rankView() {
+  const p = L.playerLevel(sessions, L.iso(new Date()));
+  return `<div class="rankup"><p class="soft">${ui.rankUp ? "Neuer Rang" : "Wieder ein Stück stärker"}</p><p class="name">${rankName(p)}</p>${figureSvg("rank" + p.rank, p.muscle)}${rankTrack(p)}</div>
+    <div class="push">${btn("cancel", "Weiter")}</div>`;
+}
+
 /* ---------- Fortschritt ---------- */
 function statsView() {
-  if (!sessions.length) return `<h1>Fortschritt</h1><p class="soft" style="margin-top:12px">Nach deinem ersten Training siehst du hier Gewichte, Schmerzverlauf und alle Einheiten.</p>`;
+  if (!sessions.length) return `<h1 style="margin-bottom:18px">Fortschritt</h1>${rankCard()}<p class="soft" style="margin-top:16px">Nach deinem ersten Training siehst du hier Gewichte, Schmerzverlauf und alle Einheiten.</p>`;
   const used = new Map();
   for (const s of sessions) for (const e of s.entries) if (e.load !== "none" && e.sets.some((x) => x.w != null)) used.set(e.ex, e.name);
   if (!used.has(ui.exercise)) ui.exercise = [...used.keys()].find((k) => k !== "hold") || [...used.keys()][0];
@@ -352,7 +371,7 @@ function statsView() {
     <p class="soft small" style="margin-top:10px">${s.minutes} Minuten${s.checkin ? `. Schmerz vorher: ${siteValues(s.checkin)}` : ""}${s.end ? `. Währenddessen: ${siteValues(s.end)}` : ""}</p>
     ${s.note ? `<p class="small">${esc(s.note)}</p>` : ""}
     ${ui.wipe === s.id ? btn("wipe", "Wirklich löschen? Das geht nicht rückgängig.", "alt", s.id) : link("askWipe", "Einheit löschen", s.id)}</details>`).join("");
-  return `<h1 style="margin-bottom:18px">Fortschritt</h1>${chart ? `<div class="card">${chart}</div>` : ""}${pain}<h2>Alle Einheiten</h2><div class="card" style="padding-block:4px">${list}</div>`;
+  return `<h1 style="margin-bottom:18px">Fortschritt</h1>${rankCard()}${chart ? `<div class="card">${chart}</div>` : ""}${pain}<h2>Alle Einheiten</h2><div class="card" style="padding-block:4px">${list}</div>`;
 }
 
 function moreView() {
@@ -370,9 +389,9 @@ function moreView() {
 /* ---------- Zeichnen ---------- */
 function render(keep) {
   const y = scrollY;
-  const live = plan && (active || ui.screen === "checkin");
+  const live = plan && (active || ui.screen === "checkin" || ui.screen === "rank");
   app.className = live ? "live" : "";
-  app.innerHTML = !plan ? setupView() : active ? liveView() : ui.screen === "checkin" ? checkinView()
+  app.innerHTML = !plan ? setupView() : active ? liveView() : ui.screen === "checkin" ? checkinView() : ui.screen === "rank" ? rankView()
     : ui.tab === "stats" ? statsView() : ui.tab === "more" ? moreView() : homeView();
   tabs.hidden = !plan || live;
   if (!tabs.hidden) tabs.innerHTML = [["home", "Heute"], ["stats", "Fortschritt"], ["more", "Mehr"]].map(([k, t]) =>
@@ -538,7 +557,11 @@ const act = {
     });
     const s = { id: active.id, key: active.key, name: active.name, date: active.date, week: active.week, minutes: minutes(), checkin: active.checkin,
       end: active.pain ? active.end : null, note: $("#note").value.trim(), entries };
+    const now = L.iso(new Date()), before = L.playerLevel(sessions, now);
     sessions = L.mergeSessions([s], sessions); write("sessions", sessions);
+    const after = L.playerLevel(sessions, now);
+    ui.rankUp = after.rank > before.rank || after.stars > before.stars;
+    ui.screen = after.points > before.points ? "rank" : null;
     active = null; timer = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert.");
   },
   askWipe(id) { ui.wipe = id; const open = [...document.querySelectorAll("details")].map((d) => d.open); render(true); document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; }); },

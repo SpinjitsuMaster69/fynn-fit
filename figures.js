@@ -79,6 +79,32 @@ export const FIG = {
   pallof: { view: "top", poses: [{ a: [100, 84] }, { a: [100, 63] }], back: () => box(4, 36, 8, 60), front: (j) => line([10, 66], j.w) + ball(j.w, 5) },
 };
 
+/* Rang-Figuren: vom Ballhalten bis zum Schmetterball. Netz leicht schräg gezeichnet. */
+const net = () => {
+  const y = (x) => 52 - (x - 150) * 0.45, l = [];
+  for (let x = 150; x <= 182; x += 8) l.push(line([x, y(x)], [x, y(x) + 34], "mesh"));
+  for (let d = 0; d <= 34; d += 8.5) l.push(line([150, y(150) + d], [182, y(182) + d], "mesh"));
+  return `<g>${l.join("")}${line([150, y(150)], [182, y(182)], "tape")}${box(147.5, 46, 5, 104)}${box(180, 32, 4.5, 108)}</g>`;
+};
+const vb = (p, r = 10) => `<g transform="translate(${n1(p[0])} ${n1(p[1])})"><circle r="${r}" class="ld"/><path d="M${-r * 0.94} ${-r * 0.3}Q0 ${-r * 0.55} ${r * 0.5} ${-r * 0.86}M${-r * 0.7} ${r * 0.7}Q${r * 0.1} ${r * 0.2} ${r * 0.98} ${-r * 0.15}M${r * 0.1} ${r}Q${-r * 0.3} ${r * 0.1} ${-r * 0.2} ${-r * 0.5}" class="seam"/></g>`;
+const swing = { times: [1.1, 1.1] };
+const trail = (p, n) => Array.from({ length: n }, (_, i) => `<circle cx="${n1(p[0] - 9 - i * 9)}" cy="${n1(p[1] - 7 - i * 6.5)}" r="${n1(7 - i * 1.5)}" class="ld" opacity="${(0.45 - i * 0.1).toFixed(2)}"/>`).join("");
+const spike = (dy, n) => ({ times: [0.5, 0.5], cut: true, poses: [
+  { h: [86, 88 + dy], t: -14, ar: [-22, -20], ar2: [26, -30], f: [62, 122 + dy], toe: [-9, 6], f2: [72, 134 + dy], toe2: [-8, 8], b: [128, -10 + dy], from: [118, -22 + dy] },
+  { h: [98, 84 + dy], t: 6, ar: [15, -39], ar2: [20, 22], f: [70, 118 + dy], toe: [-9, 5], f2: [84, 134 + dy], toe2: [-7, 9], b: [124, 0 + dy] },
+  { h: [100, 88 + dy], t: 20, ar: [36, -8], ar2: [10, 34], f: [84, 134 + dy], toe: [-6, 9], f2: [96, 138 + dy], toe2: [-3, 10], b: [196, 46 + dy] }],
+  back: net, front: (j, q) => (q.b[0] > 140 ? trail(q.b, n) : "") + vb(q.b) });
+export const PLAYER = {
+  rank0: { ...swing, poses: [{ ...stand, a: [118, 78], a2: [120, 82] }, { h: [100, 88], t: 2, f: [100, 146], a: [119, 76], a2: [121, 80] }], front: (j) => vb(off(j.w, 7, -4)) },
+  rank1: { ...swing, poses: [{ h: [80, 112], t: 14, a: [112, 98], f: [112, 146] }, { h: [80, 112], t: 18, a: [113, 97], f: [112, 146] }], back: () => box(48, 121, 66, 7) + box(56, 128, 6, 22) + box(98, 128, 6, 22), front: (j) => vb(off(j.w, 6, -6)) },
+  rank2: { times: [0.9], cut: true, poses: [{ h: [82, 103], t: 32, a: [134, 84], a2: [136, 80], f: [92, 146], f2: [112, 146], b: [186, 14] }, { h: [82, 108], t: 38, a: [134, 98], a2: [136, 94], f: [92, 146], f2: [112, 146], b: [141, 86] }], front: (j, q) => vb(q.b) },
+  rank3: { times: [0.8, 0.8], poses: [{ h: [80, 108], t: 30, a: [132, 102], f: [90, 146], f2: [112, 146], b: [139, 91], from: [139, 91] }, { h: [86, 98], t: 20, a: [135, 82], f: [90, 146], f2: [112, 146], b: [150, 8] }], front: (j, q) => vb(q.b) },
+  rank4: { ...swing, poses: [{ h: [116, 80], t: 4, ar: [26, -33], ar2: [30, -30], f: [104, 134], toe: [3, 10], f2: [112, 134], toe2: [3, 10] }, { h: [116, 74], t: 6, ar: [27, -32], ar2: [31, -29], f: [102, 127], toe: [2, 10], f2: [110, 127], toe2: [2, 10] }], back: net, front: (j) => vb(off(j.w, 13, -5)) },
+  rank5: spike(0, 0),
+  rank6: spike(-16, 2),
+  rank7: { ...spike(-30, 4), crown: true },
+};
+
 const mix = (a, b, u) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * u) : a + (b - a) * u);
 
 /** Haltung zwischen zwei Schlüsselbildern, bei x = 0 bis Anzahl - 1 */
@@ -86,7 +112,7 @@ function poseAt(fig, x) {
   const i = Math.min(Math.floor(x), fig.poses.length - 2), u = x - i, a = solve(fig, fig.poses[i]), b = solve(fig, fig.poses[i + 1]);
   const out = {};
   for (const k of Object.keys(a)) out[k] = b[k] != null ? mix(a[k], b[k], u) : a[k];
-  if (b.b && u > 0) out.b = mix(b.from, b.b, u);
+  if (b.b && (u > 0 || a.b)) out.b = mix(a.b || b.from, b.b, u);
   return out;
 }
 /** Rechnet Angaben "ab Schulter" in feste Punkte um, damit alle Haltungen mischbar sind. */
@@ -97,12 +123,17 @@ function solve(fig, p) {
   const a = p.a || rel(p.ar);
   const out = { h: p.h, t: p.t, a, a2: p.a2 || rel(p.ar2) || a, f: p.f, f2: p.f2 || p.f, toe: p.toe || [11, 1], toe2: p.toe2 || p.toe || [11, 1] };
   if (p.e) out.e = rel(p.e);
-  if (p.b) { const prev = fig.poses[fig.poses.indexOf(p) - 1], q = solve(fig, prev); out.b = p.b; out.from = [q.a[0] + 2, q.a[1] - 7]; }
+  if (p.b && fig.poses[0] !== p && !fig.poses[0].b) { const prev = fig.poses[fig.poses.indexOf(p) - 1], q = solve(fig, prev); out.b = p.b; out.from = [q.a[0] + 2, q.a[1] - 7]; }
+  else if (p.b) out.b = p.b;
   return out;
 }
 
-export function drawFigure(id, x) {
-  const fig = FIG[id], q = poseAt(fig, x);
+const figure = (id) => FIG[id] || PLAYER[id];
+export const lastPose = (id) => figure(id).poses.length - 1;
+
+/** m: Muskelstärke der Rang-Figur von 0 bis etwa 1,2. Ohne m bleibt es die normale Übungsfigur. */
+export function drawFigure(id, x, m = null) {
+  const fig = figure(id), q = poseAt(fig, x), k = (lo, hi) => (m == null ? 1 : lo + (hi - lo) * m);
   if (fig.view === "top") {
     const l = joint([80, 112], q.a, UA, FA, -1), r = joint([120, 112], q.a, UA, FA, 1), j = { w: q.a };
     return `<g>${fig.back(j, q)}</g><g class="body">${limb([80, 112], 9, [120, 112], 9)}${limb([80, 112], 6, l.mid, 4.6)}${limb(l.mid, 4.6, l.end, 3.6)}${limb([120, 112], 6, r.mid, 4.6)}${limb(r.mid, 4.6, r.end, 3.6)}</g><circle cx="100" cy="109" r="11" class="head"/><g>${fig.front(j, q)}</g>`;
@@ -115,13 +146,15 @@ export function drawFigure(id, x) {
   const leg = joint(h1, q.f, TH, SH, front ? 1 : -1), leg2 = joint(h2, q.f2, TH, SH, -1);
   const j = { s, h: q.h, k: leg.mid, f: leg.end, w: arm.end, w2: arm2.end };
   const toe = (l, t) => limb(l.end, 3.8, front ? [l.end[0], l.end[1] + 2] : [l.end[0] + t[0], l.end[1] + t[1]], 2.8);
-  const drawArm = (a, from) => limb(from, 5.4, a.mid, 4.3) + limb(a.mid, 4.3, a.end, 3.4);
-  const drawLeg = (l, from, t) => limb(from, 8, l.mid, 5.6) + limb(l.mid, 5.6, l.end, 3.6) + toe(l, t);
+  const mid = (a, b, u, c, r) => (m == null ? "" : `<circle cx="${n1(a[0] + (b[0] - a[0]) * u)}" cy="${n1(a[1] + (b[1] - a[1]) * u)}" r="${n1(c + r * m)}"/>`);
+  const ua = 5.4 * k(0.76, 1.55), el = 4.3 * k(0.78, 1.25), wr = 3.4 * k(0.9, 1.12), hp = 8 * k(0.78, 1.3), kn = 5.6 * k(0.86, 1.08), an = 3.6 * k(0.92, 1.05);
+  const drawArm = (a, from) => limb(from, ua, a.mid, el) + limb(a.mid, el, a.end, wr) + mid(from, a.mid, 0.02, 4.2, 6.6) + mid(from, a.mid, 0.55, 3.6, 5.2) + mid(a.mid, a.end, 0.28, 3.2, 3.2);
+  const drawLeg = (l, from, t) => limb(from, hp, l.mid, kn) + limb(l.mid, kn, l.end, an) + toe(l, t) + mid(from, l.mid, 0.4, 5.6, 4.4) + mid(l.mid, l.end, 0.3, 4.2, 2.8);
   const head = [s[0] + up[0] * 17 + (front ? 0 : side[0] * 2), s[1] + up[1] * 17 + (front ? 0 : side[1] * 2)];
-  const torso = front ? limb(s1, 6, s2, 6) + limb(s, 11.5, q.h, 9) + limb(h1, 7, h2, 7) : limb(off(s, up[0] * -4, up[1] * -4), 9.6, q.h, 8);
+  const torso = front ? limb(s1, 6, s2, 6) + limb(s, 11.5, q.h, 9) + limb(h1, 7, h2, 7) : limb(off(s, up[0] * -4, up[1] * -4), 9.6 * k(0.78, 1.5), q.h, 8 * k(0.82, 1.04));
   return `<g>${fig.back ? fig.back(j, q) : ""}</g>
     <g class="${front ? "body" : "far"}">${drawArm(arm2, s2)}${drawLeg(leg2, h2, q.toe2)}</g>
-    <g class="body">${drawLeg(leg, h1, q.toe)}${torso}${limb(s, 5, head, 4.5)}<ellipse cx="${n1(head[0])}" cy="${n1(head[1])}" rx="8" ry="9.2" transform="rotate(${n1(q.t)} ${n1(head[0])} ${n1(head[1])})"/></g>
+    <g class="body">${drawLeg(leg, h1, q.toe)}${torso}${limb(s, 5 * k(0.85, 1.25), head, 4.5 * k(0.88, 1.15))}<ellipse cx="${n1(head[0])}" cy="${n1(head[1])}" rx="8" ry="9.2" transform="rotate(${n1(q.t)} ${n1(head[0])} ${n1(head[1])})"/>${fig.crown ? `<path d="M-8 -7L-9.5 -17L-4 -12L0 -19L4 -12L9.5 -17L8 -7Z" class="crown" transform="translate(${n1(head[0])} ${n1(head[1])}) rotate(${n1(q.t - 6)})"/>` : ""}</g>
     ${front ? "" : `<g class="arm">${drawArm(arm, s1)}</g>`}${front ? `<g class="body">${drawArm(arm, s1)}</g>` : ""}
     <g>${fig.front ? fig.front(j, q) : ""}</g>`;
 }
@@ -129,7 +162,7 @@ export function drawFigure(id, x) {
 const ease = (u) => (1 - Math.cos(Math.PI * u)) / 2;
 /** Stelle in der Bewegung nach t Sekunden im normalen Vorführtempo */
 export function phase(id, t, slow) {
-  const fig = FIG[id], last = fig.poses.length - 1, seg = fig.times || (slow ? [3, 3] : [1.2, 1.2]), rest = 0.55, hold = fig.hold || rest;
+  const fig = figure(id), last = fig.poses.length - 1, seg = fig.times || (slow ? [3, 3] : [1.2, 1.2]), rest = 0.55, hold = fig.hold || rest;
   if (fig.cut) {
     const sum = seg.reduce((a, b) => a + b, 0);
     let c = t % (sum + 1.5) - 0.6;
@@ -143,4 +176,4 @@ export function phase(id, t, slow) {
   if (c < seg[0] + hold + seg[1]) return (1 - ease((c - seg[0] - hold) / seg[1])) * last;
   return 0;
 }
-export const figureSvg = (id, cls = "") => `<svg class="fig ${cls}" viewBox="0 -36 200 196" data-fig="${id}" aria-hidden="true"><line x1="-200" x2="400" y1="${FIG[id].view === "top" ? 400 : 151.5}" y2="${FIG[id].view === "top" ? 400 : 151.5}" class="floor"/><g>${drawFigure(id, 0)}</g></svg>`;
+export const figureSvg = (id, m = null) => `<svg class="fig" viewBox="0 -36 200 196" data-fig="${id}" ${m == null ? "" : `data-m="${m.toFixed(3)}"`} aria-hidden="true"><line x1="-200" x2="400" y1="${figure(id).view === "top" ? 400 : 151.5}" y2="${figure(id).view === "top" ? 400 : 151.5}" class="floor"/><g>${drawFigure(id, 0, m)}</g></svg>`;
