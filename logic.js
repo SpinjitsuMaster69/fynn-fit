@@ -200,6 +200,7 @@ export function checkPlan(p) {
   for (const d of [...Object.values(p.schedule), ...Object.values(p.days || {})]) {
     for (const k of [d.session, d.none, d.one, d.two]) if (k && !p.sessions[k]) return `Unbekannte Einheit: ${k}`;
   }
+  if (p.calendar && !/^[A-Za-z0-9+/]{43}=$/.test(p.calendar.key || "")) return "Der Kalenderschlüssel im Plan ist beschädigt.";
   return null;
 }
 

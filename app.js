@@ -2,6 +2,7 @@ import * as L from "./logic.js";
 import { lineChart, chartPointer } from "./charts.js";
 import { FIG, figureSvg, drawFigure, lastPose, phase } from "./figures.js";
 import { GUIDE } from "./guide.js";
+import * as C from "./calendar.js";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app"), tabs = $("#tabs");
@@ -24,7 +25,8 @@ function write(k, v) {
   } catch { toast("Speichern hat nicht geklappt. Ist der Speicher voll?"); }
 }
 let plan = read("plan", null), sessions = read("sessions", []), active = read("active", null),
-  matches = read("matches", {}), meta = read("meta", {});
+  matches = read("matches", {}), meta = read("meta", {}), cal = read("cal", null), skip = read("calSkip", []);
+if (cal && (!plan?.calendar || !C.checkCalendar(plan, cal))) cal = null;
 
 const ui = { tab: "home", screen: active ? "live" : null, checkin: null, key: null, exercise: null, overview: false, info: false, wipe: null };
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -91,7 +93,8 @@ function setupView() {
 
 function homeView() {
   const now = new Date(), today = L.iso(now), week = L.weekOf(plan, now);
-  const wk = L.weekendKey(now), d = L.dayPlan(plan, now, matches[wk]);
+  const view = C.withCalendar(plan, cal, skip), wk = L.weekendKey(now), games = C.weekendMatches(matches[wk], cal, wk);
+  const entry = L.dayEntry(view, now), d = L.dayPlan(view, now, games);
   const done = sessions.filter((s) => s.date === today);
   const head = `<p class="soft">${esc(dateText(now))}</p>`;
   const phase = week.status === "before"
@@ -109,10 +112,11 @@ function homeView() {
   } else if (d.session) {
     main = unitCard(d.session, week, d.also);
   } else {
-    const why = matches[wk] && L.dayEntry(plan, now).ask ? (matches[wk] === "two" ? "Zwei Spieltage am Wochenende, deshalb kein Gym." : "Spielwochenende, deshalb kein Gym.") : esc(L.dayEntry(plan, now).note || "Erholung gehört zum Plan.");
+    const why = games && entry.ask ? (games === "two" ? "Zwei Spieltage am Wochenende, deshalb kein Gym." : "Spielwochenende, deshalb kein Gym.") : esc(entry.note || "Erholung gehört zum Plan.");
     main = `<div class="card today"><p class="soft">Heute</p><h1>${d.also ? esc(d.also) : "Kein Gym"}</h1><p class="soft">${d.also ? "Heute steht kein Gym an." : why}</p></div>`;
   }
-  const changeMatch = matches[wk] && L.dayEntry(plan, now).ask && !done.length ? link("matchReset", "Spielwochenende ändern") : "";
+  const fromCal = games && !matches[wk] ? `<p class="soft small">Laut Kalender: ${{ none: "kein Spiel", one: "ein Spieltag", two: "zwei Spieltage" }[games]} am Wochenende.</p>` : "";
+  const changeMatch = games && entry.ask && !done.length ? fromCal + link("matchReset", "Spielwochenende ändern") : "";
 
   const bad = L.worsening(sites(), sessions, now);
   const warn = bad.length ? `<div class="note"><b>${bad.map(siteName).join(" und ")}: zwei Wochen in Folge schlechter.</b><br>Passt das Training an und lass es vom Physio oder Arzt anschauen.</div>` : "";
@@ -122,12 +126,20 @@ function homeView() {
   const mon = L.mondayOf(now);
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = L.addDays(mon, i), key = L.iso(day), ok = sessions.some((s) => s.date === key);
-    const p = L.dayPlan(plan, day, matches[wk]);
-    const label = ok ? "fertig" : p.ask ? "offen" : p.session ? "Gym" : p.also ? esc(L.dayEntry(plan, day).short || "Sport") : "frei";
+    const p = L.dayPlan(view, day, games);
+    const label = ok ? "fertig" : p.ask ? "offen" : p.session ? "Gym" : p.also ? esc(L.dayEntry(view, day).short || "Sport") : "frei";
     return `<div class="${key === today ? "on " : ""}${ok ? "ok" : ""}">${dateText(day, { weekday: "short" })}<b>${ok ? "✓" : p.session && !p.ask ? esc(p.session) : day.getDate()}</b>${label}</div>`;
   }).join("");
-  return `${head}${bar}${warn}${main}${changeMatch}${remind}<h2>Diese Woche</h2><div class="days">${days}</div>
+  return `${head}${bar}${warn}${main}${changeMatch}${calendarNotes(now)}${remind}<h2>Diese Woche</h2><div class="days">${days}</div>
     <h2>Andere Einheit</h2><div class="card list">${unitList()}</div>`;
+}
+
+function calendarNotes(now) {
+  const list = C.upcoming(cal, L.iso(now), L.iso(L.addDays(now, 14)));
+  return list.map((c) => {
+    const off = skip.includes(c.id);
+    return `<div class="note v"><b>${off ? "Zurückgenommen" : "Wegen deines Kalenders geändert"}</b><br>${esc(c.text)}<br>${link("calToggle", off ? "Doch übernehmen" : "Zurücknehmen", c.id)}</div>`;
+  }).join("");
 }
 
 function unitCard(key, week, also) {
@@ -440,12 +452,34 @@ function nextOpen(from) {
 }
 function goto(pos) { active.pos = pos; active.rest = null; timer = null; tempo = null; ui.info = false; loadInput(); saveActive(); }
 
+/** Der Kalenderschlüssel bleibt erhalten, auch wenn eine ältere Datei ohne ihn geladen wird. */
+function setPlan(p) {
+  plan = !p.calendar && plan?.calendar ? { ...p, calendar: plan.calendar } : p;
+  write("plan", plan);
+  if (cal && !C.checkCalendar(plan, cal)) { cal = null; write("cal", null); }
+}
+
+let calAt = 0;
+async function loadCalendar(force = false) {
+  if (!plan?.calendar || (!force && Date.now() - calAt < 6e5)) return;
+  calAt = Date.now();
+  try {
+    const res = await fetch("kalender.json");
+    if (!res.ok) return;
+    const next = await C.decrypt(plan.calendar.key, await res.json());
+    if (!C.checkCalendar(plan, next) || JSON.stringify(next) === JSON.stringify(cal)) return;
+    cal = next; write("cal", cal);
+    skip = skip.filter((id) => cal.changes.some((c) => c.id === id)); write("calSkip", skip);
+    if (!active && !ui.screen && ui.tab === "home") render(true);
+  } catch { calAt = 0; /* ohne Netz gilt der letzte Stand */ }
+}
+
 function importText(text) {
   let o;
   try { o = JSON.parse(text); } catch { return toast("Die Datei ist nicht lesbar. Bitte noch einmal vollständig laden."); }
   if (o?.kind === "fynnfit-backup") {
     if (!Array.isArray(o.sessions) || (o.plan && L.checkPlan(o.plan))) return toast("Diese Sicherung ist beschädigt.");
-    if (o.plan) { plan = o.plan; write("plan", plan); }
+    if (o.plan) setPlan(o.plan);
     sessions = L.mergeSessions(sessions, o.sessions.filter((s) => s && s.id && Array.isArray(s.entries)));
     matches = { ...o.matches, ...matches };
     write("sessions", sessions); write("matches", matches);
@@ -453,10 +487,10 @@ function importText(text) {
   } else {
     const err = L.checkPlan(o);
     if (err) return toast(err);
-    plan = o; write("plan", plan); toast("Plan geladen.");
+    setPlan(o); toast("Plan geladen.");
   }
   navigator.storage?.persist?.().catch(() => {});
-  ui.tab = "home"; render();
+  ui.tab = "home"; render(); loadCalendar(true);
 }
 
 async function exportBackup() {
@@ -481,7 +515,8 @@ const act = {
   paste() { importText($("#paste").value); },
   tab(k) { ui.tab = k; ui.wipe = null; render(); },
   match(v) { matches[L.weekendKey(new Date())] = v; write("matches", matches); render(); },
-  matchReset() { delete matches[L.weekendKey(new Date())]; write("matches", matches); render(); },
+  matchReset() { matches[L.weekendKey(new Date())] = "ask"; write("matches", matches); render(); },
+  calToggle(id) { skip = skip.includes(id) ? skip.filter((x) => x !== id) : [...skip, id]; write("calSkip", skip); render(true); },
   begin(key) {
     ui.key = key; ui.checkin = {};
     if (L.sessionHasPain(plan, key)) { ui.screen = "checkin"; render(); } else act.start();
@@ -597,9 +632,11 @@ for (const t of ["pointerdown", "pointermove"]) document.addEventListener(t, cha
 
 let shown = L.iso(new Date());
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") loadCalendar();
   if (document.visibilityState === "visible" && !active && !ui.screen && L.iso(new Date()) !== shown) { shown = L.iso(new Date()); render(); }
 });
 
 if (active) keepAwake(true);
 render();
+loadCalendar();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
