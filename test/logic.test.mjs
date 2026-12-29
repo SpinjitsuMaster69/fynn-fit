@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { FIG, drawFigure, phase } from "../figures.js";
+import { GUIDE } from "../guide.js";
 import * as L from "../logic.js";
 
 const plan = {
@@ -98,4 +100,22 @@ test("Plan-Prüfung und Zusammenführen", () => {
   assert.equal(L.checkPlan(plan), null);
   assert.ok(L.checkPlan({})); assert.ok(L.checkPlan({ ...plan, sessions: { A: { name: "x", items: [{ ex: "nix", sets: 1, hi: 1 }] } } }));
   assert.deepEqual(L.mergeSessions([{ id: "b", v: 1 }], [{ id: "b", v: 0 }, { id: "a" }]), [{ id: "a" }, { id: "b", v: 1 }]);
+});
+
+test("Tempo: 3 Sekunden Vorlauf, dann 3 hin und 3 zurück", () => {
+  assert.deepEqual(L.tempoAt(0, "down", 8), { state: "lead", left: 3, rep: 0, move: 0, height: 1 });
+  assert.deepEqual(L.tempoAt(4.5, "down", 8), { state: "run", dir: "down", left: 2, rep: 1, move: 0.5, height: 0.5 });
+  assert.equal(L.tempoAt(6, "down", 8).height, 0);
+  assert.equal(L.tempoAt(7, "down", 8).dir, "up");
+  assert.equal(L.tempoAt(9, "down", 8).rep, 2);
+  assert.equal(L.tempoAt(4, "up", 8).dir, "up");
+  assert.equal(L.tempoAt(6, "up", 8).height, 1);
+  assert.equal(L.tempoAt(3 + 47.9, "up", 8).rep, 8);
+  assert.equal(L.tempoAt(3 + 48, "up", 8).state, "done");
+});
+
+test("Figuren und Anleitungen passen zusammen", () => {
+  assert.deepEqual(Object.keys(FIG).sort(), Object.keys(GUIDE).sort());
+  for (const [id, [how, mind]] of Object.entries(GUIDE)) assert.ok(how.length + mind.length >= 3 && how.length + mind.length <= 6, id);
+  for (const id of Object.keys(FIG)) for (let t = 0; t < 12; t += 0.13) assert.ok(!/NaN|undefined/.test(drawFigure(id, phase(id, t))), `${id} bei ${t}`);
 });

@@ -1,5 +1,7 @@
 import * as L from "./logic.js";
 import { lineChart, chartPointer } from "./charts.js";
+import { FIG, figureSvg, drawFigure, phase } from "./figures.js";
+import { GUIDE } from "./guide.js";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app"), tabs = $("#tabs");
@@ -24,7 +26,7 @@ function write(k, v) {
 let plan = read("plan", null), sessions = read("sessions", []), active = read("active", null),
   matches = read("matches", {}), meta = read("meta", {});
 
-const ui = { tab: "home", screen: active ? "live" : null, checkin: null, key: null, exercise: null, overview: false, wipe: null };
+const ui = { tab: "home", screen: active ? "live" : null, checkin: null, key: null, exercise: null, overview: false, info: false, wipe: null };
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
 let toastTimer;
@@ -187,6 +189,8 @@ const barView = () => `<div class="bar" aria-hidden="true">${active.order.map(([
 function liveView() {
   if (active.finish) return endView();
   if (ui.overview) return overviewView();
+  if (ui.info) return infoView();
+  if (tempo) return tempoView();
   if (active.rest) return restView();
   const [bi, si] = cur(), b = active.blocks[bi];
   const top = `<div class="row between"><span class="soft">${esc(active.name)}</span>${link("overview", "Übersicht")}</div>${barView()}`;
@@ -204,25 +208,98 @@ function liveView() {
   const stepper = (f, label, val, step) => `<div class="step"><button type="button" data-act="bump" data-arg="${f}:${-step}" aria-label="${label} weniger">−</button>
     <label>${label}<input id="in-${f}" data-field="${f}" inputmode="decimal" enterkeyhint="done" value="${val == null ? "" : de(val)}" placeholder="–" autocomplete="off"></label>
     <button type="button" data-act="bump" data-arg="${f}:${step}" aria-label="${label} mehr">+</button></div>`;
-  return `${top}<h1>${esc(b.name)}</h1><p class="target">${repsText(b)}${b.hsr ? ", langsam 3-3" : ""}</p>
-    <p class="soft small" style="margin-top:6px">${esc(b.hint)}</p>
+  return `${top}<h1>${esc(b.name)}</h1><div class="ex"><div><p class="target">${repsText(b)}${b.hsr ? ", langsam 3-3" : ""}</p>
+    <p class="soft small" style="margin-top:6px">${esc(b.hint)}</p></div>${figureBtn(b)}</div>
     <div class="chips">${chips}</div>
     ${last ? `<p class="soft small">Zuletzt am ${dateText(L.fromIso(last.date), { day: "numeric", month: "numeric" })}: ${last.sets.map((s) => setText(last, s)).join(", ")}</p>` : ""}
     ${why ? `<p class="small" style="margin-top:4px">${why}</p>` : ""}
     ${b.load === "none" ? "" : stepper("w", b.load === "extra" ? "Zusatzgewicht in kg" : b.unit === "cm" ? "Höhe in cm" : "Gewicht in kg", i.w, b.step)}
     ${stepper("r", sec ? "Sekunden" : "Wiederholungen" + (b.side ? " je Seite" : ""), i.r, sec ? 5 : 1)}
     ${sec ? `<div style="height:10px"></div>${btn("timer", "", "alt", b.hi)}` : ""}
-    ${b.hsr ? `<div class="tempo" aria-hidden="true"><span>3 Sekunden hoch, 3 runter</span></div><button type="button" class="toggle" data-act="clean" aria-pressed="${i.clean !== false}">Tempo sauber gehalten</button>` : ""}
+    ${b.hsr ? `<div style="height:10px"></div>${btn("tempo", "Tempo-Anzeige starten", "alt")}<button type="button" class="toggle" data-act="clean" aria-pressed="${i.clean !== false}">Tempo sauber gehalten</button>` : ""}
     <div class="push fix">${btn("log", active.done[doneKey(bi, si)] ? "Satz ändern" : "Satz fertig")}</div>`;
 }
+
+const figureBtn = (b) => (Object.hasOwn(FIG, b.ex) && Object.hasOwn(GUIDE, b.ex)
+  ? `<button type="button" class="figbtn" data-act="info" aria-label="So geht ${esc(b.name)}">${figureSvg(b.ex)}<span>So geht’s</span></button>` : "");
+
+function infoView() {
+  const b = active.blocks[cur()[0]], [how, mind] = GUIDE[b.ex], ul = (l) => `<ul class="points">${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  return `<h1>${esc(b.name)}</h1><div class="figbig">${figureSvg(b.ex)}</div>
+    <h2>So geht’s</h2>${ul(how)}<h2>Darauf achten</h2>${ul(mind)}
+    <div class="push fix">${btn("info", active.rest ? "Zurück zur Pause" : "Zurück zum Satz")}</div>`;
+}
+
+/* ---------- Tempo-Anzeige ---------- */
+let tempo = null; // { start, begin, reps }
+const PX = 44, BALL = 110, LEAD = 3, HALF = 3;
+const curveY = (h) => 128 - h * 106;
+function tempoView() {
+  const b = active.blocks[cur()[0]], base = tempo.begin === "up" ? 0 : 1;
+  const X = (t) => t * PX, segs = [];
+  for (let i = 0; i < tempo.reps * 2; i++) {
+    const from = i % 2 ? 1 - base : base, t = LEAD + i * HALF;
+    segs.push(`<line x1="${X(t)}" y1="${curveY(from)}" x2="${X(t + HALF)}" y2="${curveY(1 - from)}" class="${from ? "down" : "up"}"/>`);
+  }
+  const end = X(LEAD + tempo.reps * 2 * HALF);
+  return `<div class="row between"><span class="soft">${esc(b.name)}</span><span class="soft">Satz ${cur()[1] + 1} von ${b.sets}</span></div>
+    <div class="pace"><p class="word" id="word"></p><p class="count" id="count"></p>
+    <svg class="curve" viewBox="0 0 360 150" aria-hidden="true"><g id="wave"><line x1="-200" y1="${curveY(base)}" x2="${X(LEAD)}" y2="${curveY(base)}" class="flat"/>${segs.join("")}<line x1="${end}" y1="${curveY(base)}" x2="${end + 400}" y2="${curveY(base)}" class="flat"/></g>
+      <rect x="0" y="0" width="${BALL}" height="150" class="past"/><circle id="paceBall" cx="${BALL}" r="13"/></svg>
+    <p class="target" id="paceRep"></p>${Object.hasOwn(FIG, b.ex) ? `<div class="figpace">${figureSvg(b.ex)}</div>` : ""}</div>
+    <div class="push">${btn("tempo", "Stopp", "alt")}</div>`;
+}
+const put = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+function drawTempo() {
+  const t = (Date.now() - tempo.start) / 1000, p = L.tempoAt(t, tempo.begin, tempo.reps, LEAD, HALF);
+  const word = p.state === "lead" ? "Bereit" : p.state === "done" ? "Fertig" : p.dir === "up" ? "Hoch" : "Runter";
+  put($("#word"), word); $("#word").className = "word " + (p.state === "run" ? p.dir : "");
+  put($("#count"), p.left ? String(p.left) : "✓");
+  put($("#paceRep"), p.state !== "run" ? `${tempo.reps} Wiederholungen` : `Wiederholung ${p.rep} von ${tempo.reps}`);
+  put($('[data-act="tempo"]'), p.state === "done" ? "Satz eintragen" : "Stopp");
+  $("#wave").setAttribute("transform", `translate(${(BALL - Math.min(t, LEAD + tempo.reps * 2 * HALF + 2) * PX).toFixed(1)} 0)`);
+  $("#paceBall").setAttribute("cy", curveY(p.height).toFixed(1));
+  return p.move;
+}
+
+/* Figuren bewegen: im Tempo der Anzeige oder im Vorführtempo der Übung */
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let lastFrame = 0;
+/** Ausschnitt so wählen, dass die ganze Bewegung groß im Bild ist */
+const views = {};
+function viewFor(id, g) {
+  if (views[id]) return views[id];
+  let x0 = 200, y0 = 160, x1 = 0, y1 = 0;
+  for (let x = 0; x <= FIG[id].poses.length - 1; x += 0.25) {
+    g.innerHTML = drawFigure(id, x);
+    const r = g.getBBox();
+    x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height);
+  }
+  const w = Math.max(118, x1 - x0 + 14), h = Math.max(100, y1 - y0 + 14);
+  return (views[id] = `${((x0 + x1 - w) / 2).toFixed(1)} ${(y1 + 7 - h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (now - lastFrame < 30) return;
+  lastFrame = now;
+  const move = tempo && $("#wave") ? drawTempo() : null;
+  for (const svg of document.querySelectorAll("svg[data-fig]")) {
+    const id = svg.dataset.fig, last = FIG[id].poses.length - 1, slow = !!active?.blocks[cur()[0]].hsr;
+    const x = move != null ? move * last : calm.matches ? (Math.floor(now / 2000) % 2) * last : phase(id, now / 1000, slow);
+    if (svg.dataset.x === x.toFixed(3)) continue;
+    if (!svg.dataset.x) svg.setAttribute("viewBox", viewFor(id, svg.lastElementChild));
+    svg.dataset.x = x.toFixed(3); svg.lastElementChild.innerHTML = drawFigure(id, x);
+  }
+}
+requestAnimationFrame(frame);
 
 function restView() {
   const [bi, si] = cur(), b = active.blocks[bi];
   const next = b.task ? esc(b.task) : `${esc(b.name)}, Satz ${si + 1} von ${b.sets}`;
   const w = b.task ? "" : active.input?.w;
   return `<div class="row between"><span class="soft">${esc(active.name)}</span>${link("overview", "Übersicht")}</div>${barView()}
-    <div class="rest"><p class="soft">Pause</p><div class="clock" id="clock"></div><div class="track"><i id="track"></i></div>
-    <p class="soft">Als Nächstes</p><p style="font-size:21px;font-weight:600;margin-top:2px">${next}</p>${b.task || b.load === "none" || w == null ? "" : `<p class="target">${weightText(b, w)}</p>`}</div>
+    <div class="rest ${!b.task && si === 0 ? "withfig" : ""}"><p class="soft">Pause</p><div class="clock" id="clock"></div><div class="track"><i id="track"></i></div>
+    <p class="soft">Als Nächstes</p><p style="font-size:21px;font-weight:600;margin-top:2px">${next}</p>${b.task || b.load === "none" || w == null ? "" : `<p class="target">${weightText(b, w)}</p>`}${!b.task && si === 0 ? figureBtn(b) : ""}</div>
     <div class="push"><div class="adj">${btn("restAdd", "− 15 s", "alt", "-15")}${btn("restAdd", "+ 15 s", "alt", "15")}</div><div style="height:10px"></div>${btn("restEnd", "Weiter")}</div>`;
 }
 
@@ -320,15 +397,17 @@ function drawTimer() {
   b.classList.toggle("run", run);
 }
 function tick() {
-  if (active?.rest && $("#clock")) {
+  if (active?.rest) {
     const left = Math.ceil((active.rest.until - Date.now()) / 1000);
     if (left <= 0 && !active.rest.rang) {
       active.rest.rang = true; write("active", active);
       if (left > -3) beep();
     }
-    $("#clock").textContent = left > 0 ? clock(left) : "Los";
-    $("#clock").classList.toggle("over", left <= 0);
-    $("#track").style.width = Math.max(0, Math.min(100, (left / active.rest.total) * 100)) + "%";
+    if ($("#clock")) {
+      $("#clock").textContent = left > 0 ? clock(left) : "Los";
+      $("#clock").classList.toggle("over", left <= 0);
+      $("#track").style.width = Math.max(0, Math.min(100, (left / active.rest.total) * 100)) + "%";
+    }
   }
   drawTimer();
 }
@@ -340,7 +419,7 @@ function nextOpen(from) {
   for (let k = 1; k <= n; k++) { const p = (from + k) % n, [b, s] = active.order[p]; if (!active.done[doneKey(b, s)]) return p; }
   return -1;
 }
-function goto(pos) { active.pos = pos; active.rest = null; timer = null; loadInput(); saveActive(); }
+function goto(pos) { active.pos = pos; active.rest = null; timer = null; tempo = null; ui.info = false; loadInput(); saveActive(); }
 
 function importText(text) {
   let o;
@@ -408,6 +487,12 @@ const act = {
     if (f === "w" && b.max) v = Math.min(v, b.max);
     i[f] = Math.max(0, Math.round(v * 100) / 100);
     $("#in-" + f).value = de(i[f]); saveActive();
+  },
+  info() { ui.info = !ui.info; render(); },
+  tempo() {
+    const b = active.blocks[cur()[0]];
+    tempo = tempo ? null : { start: Date.now(), begin: plan.exercises[b.ex]?.begin || (b.ex.startsWith("calf") ? "up" : "down"), reps: b.hi };
+    render();
   },
   clean() { active.input.clean = active.input.clean === false; saveActive(); render(true); },
   timer(s) {

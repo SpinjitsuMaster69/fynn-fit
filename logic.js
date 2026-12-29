@@ -203,6 +203,19 @@ export function checkPlan(p) {
   return null;
 }
 
+/**
+ * Tempo-Anzeige für langsame Wiederholungen. t: Sekunden seit dem Start, begin: "up" oder "down".
+ * height: 0 unten, 1 oben. move: 0 Startposition, 1 Umkehrpunkt.
+ */
+export function tempoAt(t, begin, reps, lead = 3, half = 3) {
+  const base = begin === "up" ? 0 : 1, at = (move) => ({ move, height: base ? 1 - move : move });
+  if (t < lead) return { state: "lead", left: Math.ceil(lead - t), rep: 0, ...at(0) };
+  const run = t - lead, rep = Math.floor(run / (2 * half));
+  if (rep >= reps) return { state: "done", left: 0, rep: reps, ...at(0) };
+  const c = run - rep * 2 * half, first = c < half, u = (first ? c : c - half) / half;
+  return { state: "run", dir: first === (begin === "up") ? "up" : "down", left: Math.ceil(half * (1 - u)), rep: rep + 1, ...at(first ? u : 1 - u) };
+}
+
 export function mergeSessions(mine, theirs) {
   const map = new Map(theirs.map((s) => [s.id, s]));
   for (const s of mine) map.set(s.id, s);
