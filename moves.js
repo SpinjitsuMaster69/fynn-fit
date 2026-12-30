@@ -1,6 +1,6 @@
 // Bewegte Übungsfiguren aus fertig gerenderten Einzelbildern. Je Übung gibt es einen Bogen mit allen
-// Selbst gerendert mit Blender und dem Körpermodell von MakeHuman (CC0).
 // Bildern (fig/ID.webp) und ein kleines Standbild (fig/ID-klein.webp). Maße und Bildzahl stehen in sheets.js.
+// Selbst gerendert mit Blender und dem Körpermodell von MakeHuman (CC0).
 import { SHEETS, REV } from "./sheets.js";
 import { rankOf } from "./logic.js";
 
