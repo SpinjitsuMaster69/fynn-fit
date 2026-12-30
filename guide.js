@@ -28,6 +28,8 @@ export const GUIDE = {
     ["Gesäß und Bauch anspannen, nicht ins Hohlkreuz gehen.", "Oben die Schulter ein Stück mit nach vorn schieben.", "Der Oberkörper dreht sich nicht mit."]],
   row: [["Mit der Brust auf die schräge Bank legen, die Arme hängen lassen.", "Ellenbogen nach hinten zur Hüfte ziehen, kurz halten, langsam ablassen."],
     ["Die Brust bleibt auf dem Polster.", "Zieh mit dem Rücken, nicht mit Schwung.", "Schultern weg von den Ohren."]],
+  dbrow: [["Ein Knie und die Hand derselben Seite auf die Bank stützen, der andere Fuß steht fest am Boden.", "Die Hantel mit der freien Hand hängen lassen, zur Hüfte ziehen und langsam ablassen. Danach die Seite wechseln."],
+    ["Der Rücken bleibt gerade und fast waagerecht.", "Der Oberkörper dreht sich beim Ziehen nicht auf.", "Zieh den Ellenbogen dicht am Körper nach hinten, nicht zur Seite.", "Unten den Arm ganz strecken, kein Schwung."]],
   extrot: [["Zum Kabel schauen, Oberarm zur Seite auf Schulterhöhe, Ellenbogen 90° gebeugt.", "Unterarm nach oben drehen, bis die Hand zur Decke zeigt, und langsam zurück."],
     ["Der Ellenbogen bleibt an derselben Stelle, nur der Unterarm dreht sich.", "Leichtes Gewicht, etwa 2 bis 3 Sekunden zurück.", "Nicht ins Hohlkreuz ausweichen."]],
   chop: [["Seitlich zum Kabel stehen, der Griff ist oben.", "Mit fast gestreckten Armen schräg nach unten zur anderen Hüfte ziehen."],
