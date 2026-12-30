@@ -207,7 +207,7 @@ export function checkPlan(p) {
 /* ---------- Ränge ---------- */
 export const RANKS = [["Ballholer", 0], ["Bankwärmer", 2], ["Geheimwaffe", 5], ["Stammkraft", 10], ["Blockturm", 16], ["Angriffswaffe", 22], ["MVP", 29], ["Legende", 36]];
 const TOP = RANKS.length - 1, FREE_DAYS = 10, STAR = 12;
-const rankOf = (points) => RANKS.findLastIndex(([, from]) => points >= from);
+export const rankOf = (points) => RANKS.findLastIndex(([, from]) => points >= from);
 /** Nach 10 Tagen ohne Training geht jede volle Woche ein Training wieder ab. */
 const decay = (days) => Math.max(0, Math.floor((days - FREE_DAYS) / 7));
 /** Jeder Trainingstag zählt genau einmal, egal wie schwer er war. */

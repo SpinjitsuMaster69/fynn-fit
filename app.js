@@ -1,6 +1,6 @@
 import * as L from "./logic.js";
 import { lineChart, chartPointer } from "./charts.js";
-import { FIG, figureSvg, drawFigure, lastPose, phase } from "./figures.js";
+import { MOVES, hasMove, moveCanvas, moveStill, moveFiles, movePhase, drawMove, playerId } from "./moves.js";
 import { GUIDE } from "./guide.js";
 import * as C from "./calendar.js";
 
@@ -235,7 +235,7 @@ function liveView() {
 }
 
 const figureBtn = (b) => (known(b.ex)
-  ? `<button type="button" class="figbtn" data-act="info" aria-label="So geht ${esc(b.name)}">${figureSvg(b.ex)}<span>So geht’s</span></button>` : "");
+  ? `<button type="button" class="figbtn" data-act="info" aria-label="So geht ${esc(b.name)}">${moveCanvas(b.ex)}<span>So geht’s</span></button>` : "");
 
 function infoView() {
   const b = active.blocks[cur()[0]];
@@ -243,13 +243,15 @@ function infoView() {
 }
 function guideView(ex, name, buttons) {
   const [how, mind] = GUIDE[ex], ul = (l) => `<ul class="points">${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
-  return `<h1>${esc(name)}</h1><div class="figbig">${figureSvg(ex)}</div>
+  const { main, help } = MOVES[ex];
+  return `<h1>${esc(name)}</h1><div class="figbig">${moveCanvas(ex)}<div class="ends"><figure>${moveCanvas(ex, 0)}<figcaption>Start</figcaption></figure><figure>${moveCanvas(ex, 1)}<figcaption>Ende</figcaption></figure></div></div>
+    <p class="muscles"><span><i></i>${main[0].toUpperCase() + main.slice(1)}</span>${help ? `<span><i class="help"></i>Hilft mit: ${help}</span>` : ""}</p>
     <h2>So geht’s</h2>${ul(how)}<h2>Darauf achten</h2>${ul(mind)}
     <div class="push fix">${buttons}</div>`;
 }
 
 /* ---------- Übungen ansehen, ohne ein Training zu starten ---------- */
-const known = (ex) => Object.hasOwn(FIG, ex) && Object.hasOwn(GUIDE, ex);
+const known = (ex) => hasMove(ex) && Object.hasOwn(GUIDE, ex);
 const isSlow = (ex) => Object.values(plan.sessions).some((s) => s.items.some((i) => i.ex === ex && i.hsr));
 function lookView() {
   if (tempo) return tempoView();
@@ -257,7 +259,7 @@ function lookView() {
     `${isSlow(ui.look) ? btn("tempoTry", "Tempo ausprobieren", "alt") : ""}${btn("look", "Zurück zur Liste", "", "list")}`);
   const list = Object.entries(plan.exercises).filter(([ex]) => known(ex)).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
   return `<h1>Übungen</h1><p class="soft" style="margin:8px 0 16px">Nur zum Ansehen, es wird nichts gespeichert.</p>
-    <div class="card list look">${list.map(([ex, e]) => `<button type="button" data-act="look" data-arg="${esc(ex)}"><span class="thumb">${figureSvg(ex).replace("<svg ", "<svg data-still ")}</span><span>${esc(e.name)}</span></button>`).join("")}</div>
+    <div class="card list look">${list.map(([ex, e]) => `<button type="button" data-act="look" data-arg="${esc(ex)}"><span class="thumb">${moveStill(ex)}</span><span>${esc(e.name)}</span></button>`).join("")}</div>
     <div class="push fix">${btn("cancel", "Zurück")}</div>`;
 }
 
@@ -278,7 +280,7 @@ function tempoView() {
     <div class="pace"><p class="word" id="word"></p><p class="count" id="count"></p>
     <svg class="curve" viewBox="0 0 360 150" aria-hidden="true"><g id="wave"><line x1="-200" y1="${curveY(base)}" x2="${X(LEAD)}" y2="${curveY(base)}" class="flat"/>${segs.join("")}<line x1="${end}" y1="${curveY(base)}" x2="${end + 400}" y2="${curveY(base)}" class="flat"/></g>
       <rect x="0" y="0" width="${BALL}" height="150" class="past"/><circle id="paceBall" cx="${BALL}" r="13"/></svg>
-    <p class="target" id="paceRep"></p>${Object.hasOwn(FIG, tempo.ex) ? `<div class="figpace">${figureSvg(tempo.ex)}</div>` : ""}</div>
+    <p class="target" id="paceRep"></p>${hasMove(tempo.ex) ? `<div class="figpace">${moveCanvas(tempo.ex)}</div>` : ""}</div>
     <div class="push">${btn("tempo", "Stopp", "alt")}</div>`;
 }
 const put = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
@@ -297,30 +299,15 @@ function drawTempo() {
 /* Figuren bewegen: im Tempo der Anzeige oder im Vorführtempo der Übung */
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let lastFrame = 0;
-/** Ausschnitt so wählen, dass die ganze Bewegung groß im Bild ist */
-const views = {};
-function viewFor(id, g, m) {
-  if (views[id]) return views[id];
-  let x0 = 200, y0 = 160, x1 = 0, y1 = 0;
-  for (let x = 0; x <= lastPose(id); x += 0.25) {
-    g.innerHTML = drawFigure(id, x, m);
-    const r = g.getBBox();
-    x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height);
-  }
-  const w = Math.max(118, x1 - x0 + 14), h = Math.max(100, y1 - y0 + 14);
-  return (views[id] = `${((x0 + x1 - w) / 2).toFixed(1)} ${(y1 + 7 - h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
-}
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - lastFrame < 30) return;
+  if (now - lastFrame < 30 && !document.querySelector("canvas[data-move]:not([data-k])")) return; // neue Figuren sofort zeichnen
   lastFrame = now;
   const move = tempo && $("#wave") ? drawTempo() : null;
-  for (const svg of document.querySelectorAll("svg[data-fig]")) {
-    const id = svg.dataset.fig, m = svg.dataset.m ? +svg.dataset.m : null, last = lastPose(id), slow = active ? !!active.blocks[cur()[0]].hsr : ui.screen === "look" && isSlow(id);
-    const x = svg.dataset.still != null ? last : move != null ? move * last : calm.matches ? (Math.floor(now / 2000) % 2) * last : phase(id, now / 1000, slow);
-    if (svg.dataset.x === x.toFixed(3)) continue;
-    if (!svg.dataset.x) svg.setAttribute("viewBox", viewFor(id, svg.lastElementChild, m));
-    svg.dataset.x = x.toFixed(3); svg.lastElementChild.innerHTML = drawFigure(id, x, m);
+  const flip = Math.floor(now / 2000) % 2;
+  for (const c of document.querySelectorAll("canvas[data-move]")) {
+    const id = c.dataset.move, slow = active ? !!active.blocks[cur()[0]].hsr : ui.screen === "look" && isSlow(id);
+    drawMove(c, c.dataset.at != null ? +c.dataset.at : move != null ? move : calm.matches ? flip : movePhase(id, now / 1000, slow));
   }
 }
 requestAnimationFrame(frame);
@@ -365,7 +352,7 @@ const rankTrack = (p) => `<div class="track" aria-hidden="true"><i style="width:
   <p>Noch ${plural(p.next)} bis ${p.rank < L.RANKS.length - 1 ? L.RANKS[p.rank + 1][0] : "zum nächsten Stern"}</p>`;
 function rankCard() {
   const p = L.playerLevel(sessions, L.iso(new Date()));
-  return `<div class="card rank">${figureSvg("rank" + p.rank, p.muscle)}<p class="name">${rankName(p)}</p>${rankTrack(p)}
+  return `<div class="card rank">${moveCanvas(playerId(p.points))}<p class="name">${rankName(p)}</p>${rankTrack(p)}
     ${p.lost ? `<p class="soft small" style="margin-top:6px">In der Pause ${p.lost === 1 ? "ist" : "sind"} ${plural(p.lost)} abgebaut worden. Mit dem nächsten geht es wieder aufwärts.</p>` : ""}
     ${p.best > p.rank ? `<p class="soft small" style="margin-top:6px">Dein Bestwert: ${L.RANKS[p.best][0]}</p>` : ""}
     <details><summary>Alle Ränge</summary><ul class="ranks">${L.RANKS.map(([n, from], i) => `<li class="${i === p.rank ? "now" : i > p.rank ? "soft" : ""}"><span>${n}</span><span>${from ? "ab " + plural(from) : "Start"}</span></li>`).join("")}</ul>
@@ -373,7 +360,7 @@ function rankCard() {
 }
 function rankView() {
   const p = L.playerLevel(sessions, L.iso(new Date()));
-  return `<div class="rankup"><p class="soft">${ui.rankUp ? "Neuer Rang" : "Wieder ein Stück stärker"}</p><p class="name">${rankName(p)}</p>${figureSvg("rank" + p.rank, p.muscle)}${rankTrack(p)}</div>
+  return `<div class="rankup"><p class="soft">${ui.rankUp ? "Neuer Rang" : "Wieder ein Stück stärker"}</p><p class="name">${rankName(p)}</p>${moveCanvas(playerId(p.points))}${rankTrack(p)}</div>
     <div class="push">${btn("cancel", "Weiter")}</div>`;
 }
 
@@ -680,4 +667,10 @@ document.addEventListener("visibilitychange", () => {
 if (active) keepAwake(true);
 render();
 loadUpdates();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  // Übungsbilder einmal komplett aufs Gerät holen, damit sie auch ohne Empfang laufen
+  const fill = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ figures: moveFiles(L.playerLevel(sessions, L.iso(new Date())).points) })).catch(() => {});
+  fill();
+  navigator.serviceWorker.addEventListener("controllerchange", fill);
+}

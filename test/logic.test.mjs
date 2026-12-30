@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIG, PLAYER, drawFigure, phase } from "../figures.js";
+import { existsSync } from "node:fs";
+import { MOVES, movePhase, frameAt, moveFiles, playerId, TOP_POINTS } from "../moves.js";
+import { SHEETS } from "../sheets.js";
 import { GUIDE } from "../guide.js";
 import * as L from "../logic.js";
 
@@ -115,9 +117,19 @@ test("Tempo: 3 Sekunden Vorlauf, dann 3 hin und 3 zurück", () => {
 });
 
 test("Figuren und Anleitungen passen zusammen", () => {
-  assert.deepEqual(Object.keys(FIG).sort(), Object.keys(GUIDE).sort());
+  assert.deepEqual(Object.keys(MOVES).sort(), Object.keys(GUIDE).sort());
   for (const [id, [how, mind]] of Object.entries(GUIDE)) assert.ok(how.length + mind.length >= 3 && how.length + mind.length <= 6, id);
-  for (const id of Object.keys({ ...FIG, ...PLAYER })) for (let t = 0; t < 12; t += 0.13) assert.ok(!/NaN|undefined/.test(drawFigure(id, phase(id, t))), `${id} bei ${t}`);
+  const ids = [...Object.keys(MOVES), ...Array.from({ length: TOP_POINTS + 1 }, (_, i) => playerId(i))];
+  assert.deepEqual(Object.keys(SHEETS).sort(), ids.sort());
+  for (const id of ids) {
+    const seen = new Set();
+    for (let t = 0; t < 14; t += 0.02) { const k = frameAt(id, movePhase(id, t, SHEETS[id].n > 30)); assert.ok(Number.isInteger(k) && k >= 0 && k < SHEETS[id].n, `${id} bei ${t}`); seen.add(k); }
+    assert.equal(seen.size, SHEETS[id].n, `${id}: nicht alle Bilder kommen dran`);
+    for (const end of ["", "-klein"]) assert.ok(existsSync(new URL(`../fig/${id}${end}.webp`, import.meta.url)), id + end);
+  }
+  assert.equal(playerId(-1), "p00");
+  assert.equal(playerId(99), "p41");
+  assert.equal(moveFiles(0).length, 2 * (Object.keys(MOVES).length + 8));
 });
 
 test("Ränge: ein Punkt je Trainingstag, langsamer Abbau, Bestwert bleibt", () => {
