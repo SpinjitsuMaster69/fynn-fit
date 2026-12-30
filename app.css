@@ -88,6 +88,7 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .ranks { list-style: none; margin: 0; padding: 0 0 12px; text-align: left; } .ranks li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); } .ranks .now { font-weight: 700; color: var(--red-hi); }
 .rank details { margin-top: 14px; } .rank summary { min-height: 48px; justify-content: center; color: var(--violet); font-weight: 600; }
 .figbig { background: var(--card); border-radius: 18px; padding: 6px; margin-top: 14px; } .figbig .fig { height: 220px; }
+.look button { justify-content: flex-start; gap: 14px; } .thumb { flex: none; width: 64px; } .thumb .fig { height: 52px; }
 .points { list-style: none; padding: 0; margin: 0; } .points li { position: relative; padding: 6px 0 6px 22px; }
 .points li::before { content: ""; position: absolute; left: 3px; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--red-hi); }
 .pace { margin: auto 0; text-align: center; }

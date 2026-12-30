@@ -232,33 +232,51 @@ function liveView() {
     <div class="push fix">${btn("log", active.done[doneKey(bi, si)] ? "Satz ändern" : "Satz fertig")}</div>`;
 }
 
-const figureBtn = (b) => (Object.hasOwn(FIG, b.ex) && Object.hasOwn(GUIDE, b.ex)
+const figureBtn = (b) => (known(b.ex)
   ? `<button type="button" class="figbtn" data-act="info" aria-label="So geht ${esc(b.name)}">${figureSvg(b.ex)}<span>So geht’s</span></button>` : "");
 
 function infoView() {
-  const b = active.blocks[cur()[0]], [how, mind] = GUIDE[b.ex], ul = (l) => `<ul class="points">${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
-  return `<h1>${esc(b.name)}</h1><div class="figbig">${figureSvg(b.ex)}</div>
+  const b = active.blocks[cur()[0]];
+  return guideView(b.ex, b.name, btn("info", active.rest ? "Zurück zur Pause" : "Zurück zum Satz"));
+}
+function guideView(ex, name, buttons) {
+  const [how, mind] = GUIDE[ex], ul = (l) => `<ul class="points">${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  return `<h1>${esc(name)}</h1><div class="figbig">${figureSvg(ex)}</div>
     <h2>So geht’s</h2>${ul(how)}<h2>Darauf achten</h2>${ul(mind)}
-    <div class="push fix">${btn("info", active.rest ? "Zurück zur Pause" : "Zurück zum Satz")}</div>`;
+    <div class="push fix">${buttons}</div>`;
+}
+
+/* ---------- Übungen ansehen, ohne ein Training zu starten ---------- */
+const known = (ex) => Object.hasOwn(FIG, ex) && Object.hasOwn(GUIDE, ex);
+const isSlow = (ex) => Object.values(plan.sessions).some((s) => s.items.some((i) => i.ex === ex && i.hsr));
+function lookView() {
+  if (tempo) return tempoView();
+  if (ui.look !== "list") return guideView(ui.look, plan.exercises[ui.look].name,
+    `${isSlow(ui.look) ? btn("tempoTry", "Tempo ausprobieren", "alt") : ""}${btn("look", "Zurück zur Liste", "", "list")}`);
+  const list = Object.entries(plan.exercises).filter(([ex]) => known(ex)).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
+  return `<h1>Übungen</h1><p class="soft" style="margin:8px 0 16px">Nur zum Ansehen, es wird nichts gespeichert.</p>
+    <div class="card list look">${list.map(([ex, e]) => `<button type="button" data-act="look" data-arg="${esc(ex)}"><span class="thumb">${figureSvg(ex).replace("<svg ", "<svg data-still ")}</span><span>${esc(e.name)}</span></button>`).join("")}</div>
+    <div class="push fix">${btn("cancel", "Zurück")}</div>`;
 }
 
 /* ---------- Tempo-Anzeige ---------- */
-let tempo = null; // { start, begin, reps }
+let tempo = null; // { ex, name, info, start, begin, reps, end }
+const startTempo = (o) => { tempo = { start: Date.now(), begin: plan.exercises[o.ex]?.begin || (o.ex.startsWith("calf") ? "up" : "down"), ...o }; };
 const PX = 44, BALL = 110, LEAD = 3, HALF = 3;
 const curveY = (h) => 128 - h * 106;
 function tempoView() {
-  const b = active.blocks[cur()[0]], base = tempo.begin === "up" ? 0 : 1;
+  const base = tempo.begin === "up" ? 0 : 1;
   const X = (t) => t * PX, segs = [];
   for (let i = 0; i < tempo.reps * 2; i++) {
     const from = i % 2 ? 1 - base : base, t = LEAD + i * HALF;
     segs.push(`<line x1="${X(t)}" y1="${curveY(from)}" x2="${X(t + HALF)}" y2="${curveY(1 - from)}" class="${from ? "down" : "up"}"/>`);
   }
   const end = X(LEAD + tempo.reps * 2 * HALF);
-  return `<div class="row between"><span class="soft">${esc(b.name)}</span><span class="soft">Satz ${cur()[1] + 1} von ${b.sets}</span></div>
+  return `<div class="row between"><span class="soft">${esc(tempo.name)}</span><span class="soft">${tempo.info}</span></div>
     <div class="pace"><p class="word" id="word"></p><p class="count" id="count"></p>
     <svg class="curve" viewBox="0 0 360 150" aria-hidden="true"><g id="wave"><line x1="-200" y1="${curveY(base)}" x2="${X(LEAD)}" y2="${curveY(base)}" class="flat"/>${segs.join("")}<line x1="${end}" y1="${curveY(base)}" x2="${end + 400}" y2="${curveY(base)}" class="flat"/></g>
       <rect x="0" y="0" width="${BALL}" height="150" class="past"/><circle id="paceBall" cx="${BALL}" r="13"/></svg>
-    <p class="target" id="paceRep"></p>${Object.hasOwn(FIG, b.ex) ? `<div class="figpace">${figureSvg(b.ex)}</div>` : ""}</div>
+    <p class="target" id="paceRep"></p>${Object.hasOwn(FIG, tempo.ex) ? `<div class="figpace">${figureSvg(tempo.ex)}</div>` : ""}</div>
     <div class="push">${btn("tempo", "Stopp", "alt")}</div>`;
 }
 const put = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
@@ -268,7 +286,7 @@ function drawTempo() {
   put($("#word"), word); $("#word").className = "word " + (p.state === "run" ? p.dir : "");
   put($("#count"), p.left ? String(p.left) : "✓");
   put($("#paceRep"), p.state !== "run" ? `${tempo.reps} Wiederholungen` : `Wiederholung ${p.rep} von ${tempo.reps}`);
-  put($('[data-act="tempo"]'), p.state === "done" ? "Satz eintragen" : "Stopp");
+  put($('[data-act="tempo"]'), p.state === "done" ? tempo.end : "Stopp");
   $("#wave").setAttribute("transform", `translate(${(BALL - Math.min(t, LEAD + tempo.reps * 2 * HALF + 2) * PX).toFixed(1)} 0)`);
   $("#paceBall").setAttribute("cy", curveY(p.height).toFixed(1));
   return p.move;
@@ -296,8 +314,8 @@ function frame(now) {
   lastFrame = now;
   const move = tempo && $("#wave") ? drawTempo() : null;
   for (const svg of document.querySelectorAll("svg[data-fig]")) {
-    const id = svg.dataset.fig, m = svg.dataset.m ? +svg.dataset.m : null, last = lastPose(id), slow = !!active?.blocks[cur()[0]].hsr;
-    const x = move != null ? move * last : calm.matches ? (Math.floor(now / 2000) % 2) * last : phase(id, now / 1000, slow);
+    const id = svg.dataset.fig, m = svg.dataset.m ? +svg.dataset.m : null, last = lastPose(id), slow = active ? !!active.blocks[cur()[0]].hsr : ui.screen === "look" && isSlow(id);
+    const x = svg.dataset.still != null ? last : move != null ? move * last : calm.matches ? (Math.floor(now / 2000) % 2) * last : phase(id, now / 1000, slow);
     if (svg.dataset.x === x.toFixed(3)) continue;
     if (!svg.dataset.x) svg.setAttribute("viewBox", viewFor(id, svg.lastElementChild, m));
     svg.dataset.x = x.toFixed(3); svg.lastElementChild.innerHTML = drawFigure(id, x, m);
@@ -390,6 +408,7 @@ function moreView() {
   const last = meta.backup ? dateText(new Date(meta.backup), { day: "numeric", month: "long" }) : null;
   return `<h1>Sichern</h1><div class="card" style="margin-top:16px"><p>${sessions.length} Einheiten liegen nur auf diesem iPhone. Löschst du die App, sind sie weg.</p>
     <p class="soft small">${last ? `Letzte Sicherung: ${last}.` : "Noch keine Sicherung."} Speichere die Datei zum Beispiel in OneDrive.</p><div style="height:14px"></div>${btn("export", "Sicherung speichern")}${btn("file", "Plan oder Sicherung laden", "alt")}</div>
+    <h2>Übungen</h2><div class="card"><p>Figur, Ablauf und Tempo zu jeder Übung, ohne ein Training zu starten.</p><div style="height:14px"></div>${btn("look", "Übungen ansehen", "alt", "list")}</div>
     <h2>So denkt die App mit</h2><div class="card small">
     <p>Schaffst du in allen Sätzen die obere Wiederholungszahl, schlägt sie nächstes Mal mehr Gewicht vor. Bei HSR zählt auch das saubere Tempo.</p>
     <p><b>Schmerz 0 bis 3:</b> normal weiter.</p><p><b>4 bis 5:</b> keine Steigerung, keine Sprünge.</p><p><b>Über 5 oder am nächsten Morgen schlimmer:</b> 20 % weniger, keine Sprünge.</p>
@@ -401,9 +420,9 @@ function moreView() {
 /* ---------- Zeichnen ---------- */
 function render(keep) {
   const y = scrollY;
-  const live = plan && (active || ui.screen === "checkin" || ui.screen === "rank");
+  const live = plan && (active || ui.screen);
   app.className = live ? "live" : "";
-  app.innerHTML = !plan ? setupView() : active ? liveView() : ui.screen === "checkin" ? checkinView() : ui.screen === "rank" ? rankView()
+  app.innerHTML = !plan ? setupView() : active ? liveView() : ui.screen === "checkin" ? checkinView() : ui.screen === "rank" ? rankView() : ui.screen === "look" ? lookView()
     : ui.tab === "stats" ? statsView() : ui.tab === "more" ? moreView() : homeView();
   tabs.hidden = !plan || live;
   if (!tabs.hidden) tabs.innerHTML = [["home", "Heute"], ["stats", "Fortschritt"], ["more", "Mehr"]].map(([k, t]) =>
@@ -544,10 +563,19 @@ const act = {
   },
   info() { ui.info = !ui.info; render(); },
   tempo() {
+    if (!active) { tempo = null; return render(); }
     const b = active.blocks[cur()[0]];
-    tempo = tempo ? null : { start: Date.now(), begin: plan.exercises[b.ex]?.begin || (b.ex.startsWith("calf") ? "up" : "down"), reps: b.hi };
+    if (tempo) tempo = null;
+    else startTempo({ ex: b.ex, name: b.name, info: `Satz ${cur()[1] + 1} von ${b.sets}`, reps: b.hi, end: "Satz eintragen" });
     render();
   },
+  look(ex) {
+    if (ui.look === "list" && ui.screen === "look") ui.lookY = scrollY;
+    else if (!ui.screen) ui.lookY = 0;
+    ui.screen = "look"; ui.look = ex; render();
+    if (ex === "list") scrollTo(0, ui.lookY);
+  },
+  tempoTry() { startTempo({ ex: ui.look, name: plan.exercises[ui.look].name, info: "Nur zum Ausprobieren", reps: 3, end: "Zurück" }); render(); },
   clean() { active.input.clean = active.input.clean === false; saveActive(); render(true); },
   timer(s) {
     if (timer?.end) timer = $("#taskClock") ? { end: 0, left: timer.end - Date.now() } : null;
