@@ -28,7 +28,7 @@ let plan = read("plan", null), sessions = read("sessions", []), active = read("a
   matches = read("matches", {}), meta = read("meta", {}), cal = read("cal", null), skip = read("calSkip", []);
 if (cal && (!plan?.calendar || !C.checkCalendar(plan, cal))) cal = null;
 
-const ui = { tab: "home", screen: active ? "live" : null, checkin: null, key: null, exercise: null, overview: false, info: false, wipe: null };
+const ui = { tab: "home", screen: null, checkin: null, key: null, exercise: null, overview: false, info: false, wipe: null };
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
 let toastTimer;
@@ -123,6 +123,8 @@ function homeView() {
   const since = sessions.filter((s) => s.id > (meta.backup || "")).length;
   const remind = since >= 6 ? `<div class="note v">${since} Einheiten sind noch nicht gesichert. ${link("tab", "Jetzt sichern", "more")}</div>` : "";
 
+  const news = meta.news ? `<div class="note v"><b>Neu im Plan:</b> ${esc(meta.news)} ${link("newsOk", "Verstanden")}</div>` : "";
+
   const mon = L.mondayOf(now);
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = L.addDays(mon, i), key = L.iso(day), ok = sessions.some((s) => s.date === key);
@@ -130,7 +132,7 @@ function homeView() {
     const label = ok ? "fertig" : p.ask ? "offen" : p.session ? "Gym" : p.also ? esc(L.dayEntry(view, day).short || "Sport") : "frei";
     return `<div class="${key === today ? "on " : ""}${ok ? "ok" : ""}">${dateText(day, { weekday: "short" })}<b>${ok ? "✓" : p.session && !p.ask ? esc(p.session) : day.getDate()}</b>${label}</div>`;
   }).join("");
-  return `${head}${bar}${warn}${main}${changeMatch}${calendarNotes(now)}${remind}<h2>Diese Woche</h2><div class="days">${days}</div>
+  return `${head}${bar}${warn}${news}${main}${changeMatch}${calendarNotes(now)}${remind}<h2>Diese Woche</h2><div class="days">${days}</div>
     <h2>Andere Einheit</h2><div class="card list">${unitList()}</div>`;
 }
 
@@ -479,9 +481,19 @@ function setPlan(p) {
 }
 
 let calAt = 0;
-async function loadCalendar(force = false) {
+async function loadUpdates(force = false) {
   if (!plan?.calendar || (!force && Date.now() - calAt < 6e5)) return;
   calAt = Date.now();
+  try {
+    const res = await fetch("plan.json"), next = res.ok && await C.decrypt(plan.calendar.key, await res.json());
+    const newer = next && !active && C.newerPlan(plan, next);
+    if (newer) {
+      plan = newer; write("plan", plan);
+      if (plan.news) { meta.news = plan.news; write("meta", meta); }
+      if (ui.screen === "look" && ui.look !== "list" && !plan.exercises[ui.look]) { ui.look = "list"; tempo = null; }
+      if (ui.screen === "look" ? !tempo : !ui.screen && ui.tab === "home") render(true);
+    }
+  } catch { calAt = 0; /* ohne Netz gilt der letzte Stand */ }
   try {
     const res = await fetch("kalender.json");
     if (!res.ok) return;
@@ -509,7 +521,7 @@ function importText(text) {
     setPlan(o); toast("Plan geladen.");
   }
   navigator.storage?.persist?.().catch(() => {});
-  ui.tab = "home"; render(); loadCalendar(true);
+  ui.tab = "home"; render(); loadUpdates(true);
 }
 
 async function exportBackup() {
@@ -535,6 +547,7 @@ const act = {
   tab(k) { ui.tab = k; ui.wipe = null; render(); },
   match(v) { matches[L.weekendKey(new Date())] = v; write("matches", matches); render(); },
   matchReset() { matches[L.weekendKey(new Date())] = "ask"; write("matches", matches); render(); },
+  newsOk() { delete meta.news; write("meta", meta); render(true); },
   calToggle(id) { skip = skip.includes(id) ? skip.filter((x) => x !== id) : [...skip, id]; write("calSkip", skip); render(true); },
   begin(key) {
     ui.key = key; ui.checkin = {};
@@ -625,10 +638,10 @@ const act = {
     const after = L.playerLevel(sessions, now);
     ui.rankUp = after.rank > before.rank || after.stars > before.stars;
     ui.screen = after.points > before.points ? "rank" : null;
-    active = null; timer = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert.");
+    active = null; timer = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert."); loadUpdates(true);
   },
   askWipe(id) { ui.wipe = id; const open = [...document.querySelectorAll("details")].map((d) => d.open); render(true); document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; }); },
-  discard() { active = null; timer = null; saveActive(); keepAwake(false); ui.overview = false; ui.wipe = null; render(); },
+  discard() { active = null; timer = null; saveActive(); keepAwake(false); ui.screen = null; ui.overview = false; ui.wipe = null; render(); loadUpdates(true); },
   wipe(id) { sessions = sessions.filter((s) => s.id !== id); write("sessions", sessions); ui.wipe = null; render(true); toast("Einheit gelöscht."); },
   export: exportBackup,
 };
@@ -660,11 +673,11 @@ for (const t of ["pointerdown", "pointermove"]) document.addEventListener(t, cha
 
 let shown = L.iso(new Date());
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") loadCalendar();
+  if (document.visibilityState === "visible") loadUpdates();
   if (document.visibilityState === "visible" && !active && !ui.screen && L.iso(new Date()) !== shown) { shown = L.iso(new Date()); render(); }
 });
 
 if (active) keepAwake(true);
 render();
-loadCalendar();
+loadUpdates();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

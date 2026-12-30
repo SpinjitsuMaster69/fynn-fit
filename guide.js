@@ -20,6 +20,8 @@ export const GUIDE = {
     ["Erst der Rumpf, dann die Arme.", "Nicht ins Hohlkreuz fallen, Bauch fest.", "Wird der Wurf langsamer, ist der Satz zu Ende."]],
   bench: [["Schulterblätter nach hinten unten ziehen, Füße fest am Boden.", "Stange kontrolliert zur unteren Brust senken, dann schnell hochdrücken."],
     ["Die Ellenbogen stehen schräg zum Körper, nicht ganz zur Seite.", "Handgelenke gerade über den Ellenbogen.", "Bei schweren Sätzen Ablagen einstellen oder jemanden dazuholen."]],
+  dbbench: [["Mit den Hanteln auf den Oberschenkeln hinsetzen und beim Zurücklegen mit den Knien nach oben bringen.", "Kontrolliert neben die Brust senken, dann schnell hochdrücken."],
+    ["Schulterblätter bleiben hinten unten, Füße fest am Boden.", "Die Ellenbogen stehen schräg zum Körper, nicht ganz zur Seite.", "Handgelenke gerade, die Unterarme bleiben senkrecht.", "Am Ende die Hanteln erst auf die Oberschenkel, dann aufsetzen."]],
   pullup: [["Etwas weiter als schulterbreit greifen und aushängen.", "Schulterblätter nach unten ziehen, dann hoch, bis das Kinn über der Stange ist."],
     ["Kein Schwung aus den Beinen.", "Langsam ablassen, bis die Arme wieder gestreckt sind.", "Schultern nicht zu den Ohren ziehen."]],
   landmine: [["Halb knien. Du drückst mit dem Arm auf der Seite, auf der das Knie am Boden ist.", "Vom Schulterbereich schräg nach vorn oben drücken und langsam zurück."],

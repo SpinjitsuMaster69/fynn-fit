@@ -1,6 +1,8 @@
 // Kalenderabgleich: lädt die verschlüsselte Datei kalender.json und legt ihre Tage über den Plan.
 // Der Schlüssel steht nur im privaten Plan, nie in diesem Projekt.
 
+import { checkPlan } from "./logic.js";
+
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -9,6 +11,12 @@ export async function decrypt(key, file) {
   const k = await crypto.subtle.importKey("raw", bytes(key), "AES-GCM", false, ["decrypt"]);
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(file.iv) }, k, bytes(file.data));
   return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/** Neuere Fassung des Plans übernehmen. Der Schlüssel bleibt der vom Gerät. Sonst null. */
+export function newerPlan(plan, next) {
+  if (!isObj(next) || !(next.rev > (plan.rev || 0)) || checkPlan(next)) return null;
+  return { ...next, calendar: plan.calendar };
 }
 
 /** Passt der Kalender zum Plan? Unbekannte Einheiten würden sonst die App stören. */
