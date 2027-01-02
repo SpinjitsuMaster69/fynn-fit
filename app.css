@@ -77,7 +77,7 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .step input:focus-visible { outline-offset: -2px; }
 .ex { display: flex; gap: 14px; align-items: flex-start; } .ex > div { flex: 1; min-width: 0; }
 .figbtn { flex: none; width: 132px; background: var(--card); border-radius: 14px; padding: 4px 4px 9px; margin-top: 8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--violet); }
-.figbtn .fig { height: 112px; } .rest .figbtn { width: 190px; margin-top: 18px; } .rest .figbtn .fig { height: 128px; }
+.figbtn .fig { height: 112px; } .rest .figbtn { width: 190px; margin-top: 18px; } .rest .figbtn .fig { height: 112px; }
 .fig { display: block; width: 100%; } canvas.fig, img.fig { object-fit: contain; background: center / contain no-repeat; }
 .rank { text-align: center; } .rank .fig { height: 300px; margin-bottom: 10px; } .rank .name { font: 700 40px/1.1 var(--num); } .rank .track { margin: 14px 0 10px; }
 .rank .name span { color: var(--amber); } .rankup { margin: auto 0; text-align: center; } .rankup .fig { height: min(44vh, 380px); margin-bottom: 14px; } .rankup .name { font: 700 min(15vw, 62px)/1.05 var(--num); color: var(--red-hi); } .rankup .track { margin: 18px 0 10px; }
@@ -96,6 +96,8 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .curve .up { stroke: var(--red-hi); } .curve .down { stroke: var(--violet); } .curve .flat { stroke: var(--line); } .curve .past { fill: var(--bg); opacity: .65; } .curve circle { fill: var(--text); }
 .figpace .fig { height: min(26vh, 220px); }
 .rest { text-align: center; margin: auto 0; }
+/* „Pause“ rückt nach oben, der Timer bleibt, wo er ist */
+.rest > p:first-child { margin: -26px 0 26px; } .rest.withfig > p:first-child { margin: -14px 0 22px; }
 .rest .clock { font: 700 min(44vw, 190px)/.95 var(--num); font-variant-numeric: tabular-nums; }
 .rest.withfig .clock { font-size: min(33vw, 140px); }
 .rest .clock.over { color: var(--red-hi); }
