@@ -32,9 +32,9 @@ const ui = { tab: "home", screen: null, checkin: null, key: null, exercise: null
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
 let toastTimer;
-function toast(t) {
+function toast(t, ms = 3200) {
   $("#toast").textContent = t; $("#toast").classList.add("on");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("on"), 3200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("on"), ms);
 }
 
 /* ---------- Ton und Bildschirm ---------- */
@@ -50,15 +50,24 @@ function beep() {
     o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2);
   }
 }
-async function keepAwake(on) {
+/* Bildschirm anlassen: das ganze Training und solange die Tempo-Anzeige läuft. Nach dem Öffnen der App erlaubt iOS das
+   erst direkt nach einem Tippen, und das Gerät darf jederzeit freigeben. Deshalb fragt jedes Tippen neu nach. */
+let asking = false, warned = false;
+const wantAwake = () => !!(active || tempo);
+async function keepAwake(tapped = false) {
+  if (!wantAwake()) { const old = lock; lock = null; old?.release().catch(() => {}); return; }
+  if (asking || (lock && !lock.released) || document.visibilityState !== "visible") return;
+  asking = true;
   try {
-    if (on && !lock && document.visibilityState === "visible") {
-      lock = await navigator.wakeLock?.request("screen");
-      lock?.addEventListener("release", () => { lock = null; });
-    } else if (!on && lock) await lock.release();
-  } catch { /* nicht unterstützt */ }
+    lock = await navigator.wakeLock.request("screen");
+  } catch {
+    lock = null;
+    if (tapped && !warned) { warned = true; toast("Der Bildschirm lässt sich gerade nicht anlassen. Stell in den iPhone-Einstellungen die „Automatische Sperre“ höher.", 8000); }
+  }
+  asking = false;
+  if (!wantAwake()) keepAwake(); // Training wurde währenddessen beendet
 }
-document.addEventListener("visibilitychange", () => { if (active) keepAwake(true); });
+document.addEventListener("visibilitychange", () => keepAwake());
 
 /* ---------- Bausteine ---------- */
 const btn = (act, text, cls = "", arg = "") => `<button type="button" class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}">${text}</button>`;
@@ -552,7 +561,7 @@ const act = {
     const built = L.buildSession(plan, ui.key, week, pain ? L.siteLevels(sites(), ui.checkin, sessions) : {}, sessions);
     active = { id: now.toISOString(), key: ui.key, name: plan.sessions[ui.key].name, date: L.iso(now), week: week.number, started: +now,
       pain, checkin: pain ? ui.checkin : null, end: {}, note: "", done: {}, pos: 0, rest: null, ...built };
-    ui.screen = null; ui.overview = false; loadInput(); saveActive(); keepAwake(true); render();
+    ui.screen = null; ui.overview = false; loadInput(); saveActive(); render();
   },
   bump(a) {
     const [f, d] = a.split(":"), b = active.blocks[cur()[0]], i = active.input;
@@ -625,19 +634,20 @@ const act = {
     const after = L.playerLevel(sessions, now);
     ui.rankUp = after.rank > before.rank || after.stars > before.stars;
     ui.screen = after.points > before.points ? "rank" : null;
-    active = null; timer = null; saveActive(); keepAwake(false); ui.tab = "home"; render(); toast("Training gespeichert."); loadUpdates(true);
+    active = null; timer = null; saveActive(); ui.tab = "home"; render(); toast("Training gespeichert."); loadUpdates(true);
   },
   askWipe(id) { ui.wipe = id; const open = [...document.querySelectorAll("details")].map((d) => d.open); render(true); document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; }); },
-  discard() { active = null; timer = null; saveActive(); keepAwake(false); ui.screen = null; ui.overview = false; ui.wipe = null; render(); loadUpdates(true); },
+  discard() { active = null; timer = null; saveActive(); ui.screen = null; ui.overview = false; ui.wipe = null; render(); loadUpdates(true); },
   wipe(id) { sessions = sessions.filter((s) => s.id !== id); write("sessions", sessions); ui.wipe = null; render(true); toast("Einheit gelöscht."); },
   export: exportBackup,
 };
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]");
-  if (!b) return;
+  if (!b) { keepAwake(true); return; }
   wakeAudio();
   act[b.dataset.act](b.dataset.arg);
+  keepAwake(true);
 });
 document.addEventListener("input", (e) => {
   const f = e.target.dataset?.field;
@@ -664,7 +674,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !active && !ui.screen && L.iso(new Date()) !== shown) { shown = L.iso(new Date()); render(); }
 });
 
-if (active) keepAwake(true);
+keepAwake();
 render();
 loadUpdates();
 if ("serviceWorker" in navigator) {
